@@ -125,3 +125,7 @@ class ConnectorClient:
 
     async def prices(self, items: list[dict[str, Any]], key: str) -> dict[str, Any]:
         return await self.request("POST", "/products/prices", {"items": items}, key)
+
+    async def order_details(self, external_order_id: str) -> dict[str, Any]:
+        """Customer, location, device and payment details of a store order (connector 1.9+)."""
+        return await self.request("GET", f"/orders/{int(external_order_id)}/details")

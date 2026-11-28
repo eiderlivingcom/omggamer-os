@@ -140,9 +140,15 @@ class KeyStore(FakeStore):
         super().__init__()
         self.delivered: dict[str, list[str]] = {}
         self.notes: list[dict[str, Any]] = []
+        self.details: dict[str, dict[str, Any]] = {}  # order id -> what GET /orders/{id}/details returns
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path.endswith("/details") and "/orders/" in path:
+            oid = path.rsplit("/", 2)[-2]
+            if oid not in self.details:
+                return httpx.Response(404, json={"code": "omg_not_found", "message": "Order not found."})
+            return httpx.Response(200, json={"ok": True, "details": self.details[oid]})
         if path.endswith("/orders/deliver") or path.endswith("/orders/note"):
             ts, sig = request.headers.get("X-OMG-Timestamp", ""), request.headers.get("X-OMG-Signature", "")
             expected = hmac.new(
@@ -231,8 +237,9 @@ async def place(
     order_id: str = "9001",
     steam_price: str = "25.98",
     switch_qty: int = 1,
+    details: dict[str, Any] | None = None,
 ) -> uuid.UUID:
-    payload = {
+    payload: dict[str, Any] = {
         "order_id": order_id,
         "number": order_id,
         "status": "processing",
@@ -263,6 +270,8 @@ async def place(
             },  # not an OMGGamer item
         ],
     }
+    if details is not None:
+        payload["details"] = details
     body, headers = signed(store, payload)
     jar = dict(client.cookies)
     client.cookies.clear()
@@ -412,3 +421,52 @@ async def test_order_webhook_rejects_bad_signature_and_viewer_cannot_manage(
     await login(client, "viewer@omggamer.com")
     assert (await client.get("/api/v1/orders")).status_code == 200
     assert (await client.put("/api/v1/orders/settings", json={"allow_loss": True})).status_code == 403
+
+
+DETAILS = {
+    "customer": {"name": "Ana Buyer", "email": "ana@example.com", "orders": 3},
+    "billing": {"city": "Lisbon", "country": "PT"},
+    "client": {
+        "ip": "203.0.113.7",
+        "user_agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/130",
+        "device": "Desktop",
+    },
+    "payment": {"method_title": "Credit / Debit Card", "fee": "1.50", "fee_currency": "EUR"},
+}
+
+
+async def test_order_shows_supplier_cost_profit_and_customer_details(
+    client: AsyncClient, make_user: MakeUser, kinguin: OrderingKinguin, store: KeyStore
+) -> None:
+    await make_user()
+    await login(client)
+    ids = await setup(client, store)
+    oid = await place(client, store, ids, details=DETAILS)
+    assert (await fulfiller().run(oid)).state == "done"
+    d = (await client.get(f"/api/v1/orders/{oid}")).json()
+    assert d["details"]["client"]["ip"] == "203.0.113.7" and d["details"]["customer"]["name"] == "Ana Buyer"
+    steam = next(i for i in d["items"] if i["external_item_id"] == "11")
+    # 2 keys at 10.00 EUR from Kinguin seller "S"; sold for 25.98; fee share 1.50 * 25.98 / 50.00 = 0.78
+    assert steam["supplier"] == "Kinguin" and steam["seller"] == "S" and steam["cost_basis"] == "paid"
+    assert steam["cost"] == "20.00" and steam["payment_fee"] == "0.78" and steam["profit"] == "5.20"
+    m = d["money"]
+    assert m["sold"] == "50.00" and m["supplier_cost"] == "35.00" and m["payment_fee"] == "1.50"
+    assert m["profit"] == "13.50" and m["margin"] == "27.0"
+
+
+async def test_older_orders_fetch_their_details_from_the_store(
+    client: AsyncClient, make_user: MakeUser, kinguin: OrderingKinguin, store: KeyStore
+) -> None:
+    await make_user()
+    await login(client)
+    ids = await setup(client, store)
+    oid = await place(client, store, ids, order_id="9100")  # sent without details
+    store.details["9100"] = DETAILS
+    d = (await client.get(f"/api/v1/orders/{oid}")).json()
+    assert d["details"]["billing"]["city"] == "Lisbon"
+    # A store that cannot answer is remembered, not asked again on every view; refresh tries again.
+    oid2 = await place(client, store, ids, order_id="9101")
+    assert (await client.get(f"/api/v1/orders/{oid2}")).json()["details"].get("unavailable") is True
+    store.details["9101"] = DETAILS
+    d2 = (await client.post(f"/api/v1/orders/{oid2}/refresh-details")).json()
+    assert d2["details"]["customer"]["email"] == "ana@example.com"

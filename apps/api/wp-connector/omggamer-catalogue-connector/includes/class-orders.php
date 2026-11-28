@@ -60,7 +60,104 @@ class OMG_Connector_Orders
             'currency' => $order->get_currency(),
             'total' => wc_format_decimal($order->get_total(), 2),
             'items' => $items,
+            'details' => self::details($order),
         ];
+    }
+
+    /**
+     * Who bought, from where and how: shown on the order in OMGGamer OS (staff only). Also served on
+     * GET /orders/{id}/details so orders sent before this existed can be filled in.
+     */
+    public static function details($order)
+    {
+        $meta = function ($key) use ($order) {
+            $v = $order->get_meta($key);
+            return is_scalar($v) ? (string) $v : '';
+        };
+        $paid = $order->get_date_paid();
+        $created = $order->get_date_created();
+        $coupons = [];
+        foreach ($order->get_coupon_codes() as $code) {
+            $coupons[] = (string) $code;
+        }
+        $fees = [];
+        foreach ($order->get_fees() as $fee) {
+            $fees[] = ['name' => $fee->get_name(), 'total' => wc_format_decimal($fee->get_total(), 2)];
+        }
+        $other = [];
+        foreach ($order->get_items() as $item) {
+            $pid = $item->get_variation_id() ?: $item->get_product_id();
+            if ((string) get_post_meta($pid, '_omg_variant_id', true) === '') {
+                $other[] = ['name' => $item->get_name(), 'quantity' => (int) $item->get_quantity(), 'total' => wc_format_decimal($item->get_total(), 2)];
+            }
+        }
+        $user = $order->get_customer_id() ? get_userdata($order->get_customer_id()) : null;
+        return [
+            'customer' => [
+                'id' => (int) $order->get_customer_id(),
+                'name' => trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name()),
+                'email' => $order->get_billing_email(),
+                'phone' => $order->get_billing_phone(),
+                'company' => $order->get_billing_company(),
+                'registered' => $user ? gmdate('c', strtotime($user->user_registered)) : null,
+                'orders' => $order->get_customer_id() ? (int) wc_get_customer_order_count($order->get_customer_id()) : null,
+            ],
+            'billing' => [
+                'address_1' => $order->get_billing_address_1(),
+                'address_2' => $order->get_billing_address_2(),
+                'city' => $order->get_billing_city(),
+                'state' => $order->get_billing_state(),
+                'postcode' => $order->get_billing_postcode(),
+                'country' => $order->get_billing_country(),
+            ],
+            'client' => [
+                'ip' => $order->get_customer_ip_address(),
+                'user_agent' => $order->get_customer_user_agent(),
+                'device' => $meta('_wc_order_attribution_device_type'),
+                'created_via' => $order->get_created_via(),
+                'geo_country' => $meta('_omg_geo_country'),
+            ],
+            'payment' => [
+                'method' => $order->get_payment_method(),
+                'method_title' => $order->get_payment_method_title(),
+                'transaction_id' => $order->get_transaction_id(),
+                'paid_at' => $paid ? $paid->date('c') : null,
+                'fee' => $meta('_stripe_fee'),
+                'net' => $meta('_stripe_net'),
+                'fee_currency' => strtoupper($meta('_stripe_currency')),
+            ],
+            'totals' => [
+                'subtotal' => wc_format_decimal($order->get_subtotal(), 2),
+                'discount' => wc_format_decimal($order->get_total_discount(), 2),
+                'tax' => wc_format_decimal($order->get_total_tax(), 2),
+                'fees' => $fees,
+                'coupons' => $coupons,
+                'other_items' => $other,
+            ],
+            'attribution' => [
+                'source_type' => $meta('_wc_order_attribution_source_type'),
+                'utm_source' => $meta('_wc_order_attribution_utm_source'),
+                'utm_medium' => $meta('_wc_order_attribution_utm_medium'),
+                'utm_campaign' => $meta('_wc_order_attribution_utm_campaign'),
+                'referrer' => $meta('_wc_order_attribution_referrer'),
+                'entry_page' => $meta('_wc_order_attribution_session_entry'),
+                'pages_viewed' => $meta('_wc_order_attribution_session_pages'),
+                'visits' => $meta('_wc_order_attribution_session_count'),
+            ],
+            'created_at' => $created ? $created->date('c') : null,
+            'customer_note' => $order->get_customer_note(),
+            'admin_url' => $order->get_edit_order_url(),
+        ];
+    }
+
+    /** GET /orders/{id}/details */
+    public static function order_details($order_id)
+    {
+        $order = wc_get_order((int) $order_id);
+        if (!$order) {
+            return new WP_Error('omg_not_found', 'Order not found.', ['status' => 404]);
+        }
+        return ['ok' => true, 'details' => self::details($order)];
     }
 
     public static function send($order_id)

@@ -63,6 +63,8 @@ class Order(UUIDPk, Timestamps, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     placed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fulfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # From the store (staff only): customer, billing location, IP and device, payment, attribution, totals.
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
 
 
 class OrderItem(UUIDPk, Timestamps, Base):

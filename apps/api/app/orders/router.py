@@ -12,18 +12,25 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.deps import DB, require
 from app.core.errors import AppError
+from app.core.logging import log
 from app.db.models import (
     AppSetting,
     DeliveredKey,
     Order,
     OrderEvent,
     OrderItem,
+    Storefront,
     Supplier,
+    SupplierOffer,
     SupplierOrder,
+    SupplierProduct,
     User,
 )
 from app.modules.audit.service import record
+from app.orders import finance
 from app.orders.fulfil import DEFAULTS, event, order_settings
+from app.pricing.engine import PricingEngine
+from app.publishing.connector import ConnectorClient
 from app.suppliers import registry
 from app.suppliers.base import SupplierError
 from app.sync.router import verify_storefront
@@ -70,6 +77,7 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
         assert isinstance(items, list)
     except Exception as exc:
         raise AppError(422, "validation_error", "Send order_id and items.") from exc
+    details = clean_details(data.get("details"))
 
     stmt = (
         pg_insert(Order)
@@ -82,10 +90,15 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
             store_status=str(data.get("status") or "")[:30],
             currency=str(data.get("currency") or "EUR")[:3].upper(),
             total=_dec(data.get("total")),
+            details=details,
         )
         .on_conflict_do_update(
             index_elements=["storefront_id", "external_order_id"],
-            set_={"store_status": str(data.get("status") or "")[:30], "updated_at": func.now()},
+            set_={
+                "store_status": str(data.get("status") or "")[:30],
+                "updated_at": func.now(),
+                **({"details": details} if details else {}),
+            },
         )
         .returning(Order.id)
     )
@@ -143,6 +156,50 @@ class OrderSettingsIn(BaseModel):
 
 class NoteIn(BaseModel):
     note: str = Field(default="", max_length=1000)
+
+
+def clean_details(raw: Any) -> dict[str, Any]:
+    """The store's order details, size-limited: plain values only, strings capped."""
+
+    def walk(v: Any, depth: int = 0) -> Any:
+        if depth > 4:
+            return None
+        if isinstance(v, dict):
+            return {str(k)[:60]: walk(x, depth + 1) for k, x in list(v.items())[:60]}
+        if isinstance(v, list):
+            return [walk(x, depth + 1) for x in v[:30]]
+        if isinstance(v, str):
+            return v[:600]
+        if isinstance(v, bool | int | float) or v is None:
+            return v
+        return str(v)[:600]
+
+    return walk(raw) if isinstance(raw, dict) else {}
+
+
+async def _fetch_details(db: DB, o: Order) -> None:
+    """Orders sent before the store included details: ask the store once (connector 1.9+)."""
+    sf = await db.get(Storefront, o.storefront_id)
+    if sf is None or not o.external_order_id.isdigit():
+        return
+    client = ConnectorClient(sf, max_attempts=1, timeout=8)
+    try:
+        res = await client.order_details(o.external_order_id)
+    except Exception as exc:  # the store being unreachable must never break the order page
+        log.warning("order_details_fetch_failed", order_id=str(o.id), error=str(exc))
+        if not o.details:
+            # Not asked again on every view; "Refresh from store" tries again.
+            o.details = {"unavailable": True, "checked_at": _now().isoformat()}
+            await db.commit()
+            await db.refresh(o)
+        return
+    finally:
+        await client.aclose()
+    details = clean_details(res.get("details"))
+    if details:
+        o.details = details
+        await db.commit()
+        await db.refresh(o)
 
 
 def _order_out(o: Order) -> dict[str, Any]:
@@ -231,10 +288,38 @@ async def list_orders(
     return [_order_out(o) for o in rows]
 
 
+@router.post("/orders/{order_id}/refresh-details", response_model=dict[str, Any])
+async def refresh_details(order_id: uuid.UUID, db: DB, _: User = require("orders:read")) -> dict[str, Any]:
+    o = await _order(db, order_id)
+    await _fetch_details(db, o)
+    return await get_order(order_id, db, _)
+
+
 @router.get("/orders/{order_id}", response_model=dict[str, Any])
 async def get_order(order_id: uuid.UUID, db: DB, _: User = require("orders:read")) -> dict[str, Any]:
     o = await _order(db, order_id)
+    if not o.details:
+        await _fetch_details(db, o)
     items = list((await db.execute(select(OrderItem).where(OrderItem.order_id == o.id))).scalars())
+    # The offer each item was (or will be) bought from: the one picked, else today's cheapest in stock.
+    offer_ids = {i.offer_id for i in items if i.offer_id}
+    offers = {
+        f.id: (f, name)
+        for f, name in (
+            await db.execute(
+                select(SupplierOffer, Supplier.name)
+                .join(SupplierProduct, SupplierProduct.id == SupplierOffer.supplier_product_id)
+                .join(Supplier, Supplier.id == SupplierProduct.supplier_id)
+                .where(SupplierOffer.id.in_(offer_ids))
+            )
+        ).tuples()
+    }
+    rates = await PricingEngine(db).rates()
+    fee_total = finance.payment_fee(o, rates)
+    money: dict[uuid.UUID, finance.ItemMoney] = {}
+    for i in items:
+        f, name = offers.get(i.offer_id, (None, None)) if i.offer_id else (None, None)
+        money[i.id] = finance.item_money(o, i, f, name, fee_total, rates)
     sos = list(
         (
             await db.execute(
@@ -285,9 +370,20 @@ async def get_order(order_id: uuid.UUID, db: DB, _: User = require("orders:read"
                 "status": i.status,
                 "keys": int(keys.get(i.id, 0)),
                 "last_error": i.last_error,
+                "supplier": money[i.id].supplier,
+                "seller": money[i.id].seller,
+                "offer_ref": money[i.id].offer_ref,
+                "cost": str(money[i.id].cost) if money[i.id].cost is not None else None,
+                "cost_basis": money[i.id].cost_basis,
+                "revenue": str(money[i.id].revenue),
+                "payment_fee": str(money[i.id].fee),
+                "profit": str(money[i.id].profit) if money[i.id].profit is not None else None,
+                "margin": str(money[i.id].margin) if money[i.id].margin is not None else None,
             }
             for i in items
         ],
+        "money": finance.order_money(o, list(money.values()), fee_total),
+        "details": o.details or {},
         "supplier_orders": [
             {
                 "id": str(s.id),

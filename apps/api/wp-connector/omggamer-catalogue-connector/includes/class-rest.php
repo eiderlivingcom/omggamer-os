@@ -34,6 +34,9 @@ class OMG_Connector_REST
         register_rest_route(OMG_CONNECTOR_NS, '/orders/note', [
             'methods' => 'POST', 'callback' => [__CLASS__, 'note'], 'permission_callback' => $auth,
         ]);
+        register_rest_route(OMG_CONNECTOR_NS, '/orders/(?P<order_id>\d{1,12})/details', [
+            'methods' => 'GET', 'callback' => [__CLASS__, 'order_details'], 'permission_callback' => $auth,
+        ]);
         register_rest_route(OMG_CONNECTOR_NS, '/storefront/content', [
             'methods' => 'POST', 'callback' => [__CLASS__, 'storefront_content'], 'permission_callback' => $auth,
         ]);
@@ -211,6 +214,15 @@ class OMG_Connector_REST
         return self::run($request, null, function () use ($data) {
             return OMG_Connector_Orders::note($data);
         });
+    }
+
+    public static function order_details(WP_REST_Request $request)
+    {
+        $ready = self::ready();
+        if (is_wp_error($ready)) {
+            return $ready;
+        }
+        return rest_ensure_response(OMG_Connector_Orders::order_details($request['order_id']));
     }
 
     public static function lookup(WP_REST_Request $request)
