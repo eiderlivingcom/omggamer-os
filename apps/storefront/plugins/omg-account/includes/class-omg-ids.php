@@ -4,7 +4,7 @@
  *
  * - Every order gets a unique random order number of 5 to 9 digits (never the internal sequence), shown to
  *   customers, on receipts, in emails, to Stripe and to OMGGamer OS. Admin order search finds it.
- * - Every customer gets a unique random 9-digit customer ID; the "xg" account has 0000000001.
+ * - Every customer gets a unique random 9-digit customer ID; the "xg" account has 000000001.
  * Existing orders and customers: wp omg-ids backfill
  */
 
@@ -17,7 +17,7 @@ final class OMG_Ids
     public const ORDER_META = '_omg_order_number';
     public const USER_META = 'omg_customer_id';
     private const RESERVED_LOGIN = 'xg';
-    private const RESERVED_ID = '0000000001';
+    private const RESERVED_ID = '000000001';
 
     public static function init(): void
     {
