@@ -232,6 +232,7 @@ export type ProductDetail = {
   match_key: string;
   product_type: string;
   product_status: string;
+  preorder_enabled?: boolean;
   brand: string | null;
   developer: string | null;
   publisher: string | null;

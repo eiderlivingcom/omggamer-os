@@ -129,3 +129,23 @@ class ConnectorClient:
     async def order_details(self, external_order_id: str) -> dict[str, Any]:
         """Customer, location, device and payment details of a store order (connector 1.9+)."""
         return await self.request("GET", f"/orders/{int(external_order_id)}/details")
+
+    async def preorder_balance(self, external_order_id: str, item_id: str, due_at: str) -> dict[str, Any]:
+        """Create (or return) the balance order of a pre-order and email the customer the pay link."""
+        return await self.request(
+            "POST",
+            "/preorders/balance",
+            {"order_id": external_order_id, "item_id": item_id, "due_at": due_at},
+        )
+
+    async def preorder_wallet(self, external_order_id: str, item_id: str, reason: str) -> dict[str, Any]:
+        """Move a pre-order deposit to the customer's OMG balance (cancels an unpaid balance order)."""
+        return await self.request(
+            "POST", "/preorders/wallet", {"order_id": external_order_id, "item_id": item_id, "reason": reason}
+        )
+
+    async def preorder_gift(self, external_order_id: str, item_id: str) -> dict[str, Any]:
+        """Turn a pre-order deposit into a gift code, emailed to the customer."""
+        return await self.request(
+            "POST", "/preorders/gift", {"order_id": external_order_id, "item_id": item_id}
+        )

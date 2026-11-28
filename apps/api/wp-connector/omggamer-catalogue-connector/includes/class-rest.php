@@ -34,6 +34,11 @@ class OMG_Connector_REST
         register_rest_route(OMG_CONNECTOR_NS, '/orders/note', [
             'methods' => 'POST', 'callback' => [__CLASS__, 'note'], 'permission_callback' => $auth,
         ]);
+        foreach (['balance', 'wallet', 'gift'] as $what) {
+            register_rest_route(OMG_CONNECTOR_NS, '/preorders/' . $what, [
+                'methods' => 'POST', 'callback' => [__CLASS__, 'preorder_' . $what], 'permission_callback' => $auth,
+            ]);
+        }
         register_rest_route(OMG_CONNECTOR_NS, '/orders/(?P<order_id>\d{1,12})/details', [
             'methods' => 'GET', 'callback' => [__CLASS__, 'order_details'], 'permission_callback' => $auth,
         ]);
@@ -213,6 +218,46 @@ class OMG_Connector_REST
         }
         return self::run($request, null, function () use ($data) {
             return OMG_Connector_Orders::note($data);
+        });
+    }
+
+    private static function preorder(WP_REST_Request $request, callable $fn)
+    {
+        $ready = self::ready();
+        if (is_wp_error($ready)) {
+            return $ready;
+        }
+        $data = self::body($request);
+        if ($data === null || empty($data['order_id']) || empty($data['item_id'])) {
+            return new WP_Error('omg_invalid', 'Send order_id and item_id.', ['status' => 400]);
+        }
+        $lock = OMG_Connector_Auth::lock('order-' . (int) $data['order_id']);
+        try {
+            $res = $fn($data);
+        } finally {
+            OMG_Connector_Auth::unlock($lock);
+        }
+        return is_wp_error($res) ? $res : rest_ensure_response($res);
+    }
+
+    public static function preorder_balance(WP_REST_Request $request)
+    {
+        return self::preorder($request, static function ($d) {
+            return OMG_Connector_Preorders::balance($d['order_id'], $d['item_id'], (string) ($d['due_at'] ?? ''));
+        });
+    }
+
+    public static function preorder_wallet(WP_REST_Request $request)
+    {
+        return self::preorder($request, static function ($d) {
+            return OMG_Connector_Preorders::wallet($d['order_id'], $d['item_id'], 'by OMGGamer OS: ' . sanitize_text_field((string) ($d['reason'] ?? '')));
+        });
+    }
+
+    public static function preorder_gift(WP_REST_Request $request)
+    {
+        return self::preorder($request, static function ($d) {
+            return OMG_Connector_Preorders::gift($d['order_id'], $d['item_id']);
         });
     }
 

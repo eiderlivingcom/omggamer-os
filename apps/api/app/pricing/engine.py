@@ -322,6 +322,7 @@ class PricingEngine:
                     "rule_id": q.rule.id if q.rule else None,
                     "available": True,
                     "computed_at": now(),
+                    "last_price": q.sale_price if q.sale_price is not None else q.selling_price,
                 }
                 stats["priced"] += 1
             else:
@@ -362,3 +363,10 @@ class PricingEngine:
                 )
         await self.db.flush()
         return stats
+
+
+def preorder_price(vp: VariantPrice | None, enabled: bool) -> str | None:
+    """The locked pre-order price the store sells an out-of-stock option at: the last store price."""
+    if not enabled or vp is None or vp.last_price is None or (vp.available and vp.selling_price is not None):
+        return None
+    return str(vp.last_price)

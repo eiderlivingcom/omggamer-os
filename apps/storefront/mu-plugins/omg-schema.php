@@ -98,7 +98,7 @@ final class OMG_Schema
         if ($p->is_type('variable')) {
             $best = null;
             foreach ($p->get_available_variations('objects') as $v) {
-                if (!$v instanceof WC_Product || !$v->is_in_stock() || $v->get_price() === '') {
+                if (!$v instanceof WC_Product || !$v->is_in_stock() || $v->get_meta('_omg_preorder') === '1' || $v->get_price() === '') {
                     continue;
                 }
                 if ($best === null || (float) wc_get_price_to_display($v) < (float) wc_get_price_to_display($best)) {
@@ -117,7 +117,7 @@ final class OMG_Schema
                 '@type' => 'Offer',
                 'price' => wc_format_decimal($price, wc_get_price_decimals()),
                 'priceCurrency' => $currency,
-                'availability' => $item->is_in_stock() ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                'availability' => $item->is_in_stock() && $item->get_meta('_omg_preorder') !== '1' ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
                 'url' => get_permalink($id),
             ]);
             unset($offer['lowPrice'], $offer['highPrice'], $offer['offerCount']);

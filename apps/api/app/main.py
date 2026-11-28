@@ -27,6 +27,7 @@ from app.modules.dashboard.router import router as dashboard_router
 from app.modules.roles.router import router as roles_router
 from app.modules.system.router import router as system_router
 from app.modules.users.router import router as users_router
+from app.orders.preorders import router as preorders_router
 from app.orders.router import router as orders_router
 from app.pricing.router import router as pricing_router
 from app.publishing.home_content import router as home_content_router
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
         media_files_router,
         sync_router,
         orders_router,
+        preorders_router,
         analytics_router,
         automation_router,
     ):

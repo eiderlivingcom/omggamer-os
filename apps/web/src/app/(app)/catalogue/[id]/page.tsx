@@ -587,6 +587,7 @@ function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Pr
     publisher: p.publisher ?? "",
     brand: p.brand ?? "",
     release_date: p.release_date ?? "",
+    preorder_enabled: p.preorder_enabled ?? true,
   });
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
 
@@ -602,6 +603,7 @@ function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Pr
           publisher: form.publisher || null,
           brand: form.brand || null,
           release_date: form.release_date || null,
+          preorder_enabled: form.preorder_enabled,
         },
       });
       setMsg({ tone: "ok", text: "Saved. Supplier data is unchanged; these edits are kept on future imports." });
@@ -623,6 +625,13 @@ function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Pr
           <Field label="Publisher" value={form.publisher} onChange={(e) => setForm({ ...form, publisher: e.target.value })} disabled={!canEdit} />
           <Field label="Brand" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} disabled={!canEdit} />
           <Field label="Release date" type="date" value={form.release_date} onChange={(e) => setForm({ ...form, release_date: e.target.value })} disabled={!canEdit} />
+          <label className="flex items-start gap-2 text-sm text-ink-700 sm:col-span-2">
+            <input type="checkbox" className="mt-0.5" checked={form.preorder_enabled} onChange={(e) => setForm({ ...form, preorder_enabled: e.target.checked })} disabled={!canEdit} />
+            <span>
+              Sell as a pre-order when no supplier has stock
+              <span className="block text-xs text-ink-500">The customer pays 10% of the last store price now and the rest when it is back in stock.</span>
+            </span>
+          </label>
           {canEdit && <div className="sm:col-span-2"><Button type="submit">Save</Button></div>}
         </form>
         {msg && <div className="mt-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}

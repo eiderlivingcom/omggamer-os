@@ -92,16 +92,19 @@ def item_money(
     )
 
 
-def order_money(order: Order, lines: list[ItemMoney], fee_total: Decimal | None) -> dict[str, Any]:
+def order_money(
+    order: Order, lines: list[ItemMoney], fee_total: Decimal | None, deposit: Decimal = Decimal("0")
+) -> dict[str, Any]:
     """Whole order: everything the customer paid (also PRO, service fee...) minus supplier cost and the
-    payment fee."""
-    total = Decimal(order.total or 0).quantize(CENT)
+    payment fee. `deposit`: what a pre-order paid earlier, when this order pays its balance."""
+    total = (Decimal(order.total or 0) + deposit).quantize(CENT)
     known = all(line.cost is not None for line in lines)
     cost = sum((line.cost or Decimal("0") for line in lines), Decimal("0")).quantize(CENT)
     fee = (fee_total or Decimal("0")).quantize(CENT)
     profit = (total - cost - fee).quantize(CENT) if known else None
     return {
         "sold": str(total),
+        "deposit": str(deposit.quantize(CENT)) if deposit else None,
         "omg_items": str(sum((line.revenue for line in lines), Decimal("0")).quantize(CENT)),
         "supplier_cost": str(cost) if known else None,
         "cost_basis": "paid" if known and all(x.cost_basis == "paid" for x in lines) else "planned",

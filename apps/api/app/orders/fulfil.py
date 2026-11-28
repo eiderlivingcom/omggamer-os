@@ -10,6 +10,7 @@ Duplicate purchases are prevented three ways:
 Keys are encrypted at rest and never logged; events record counts only.
 """
 
+import hashlib
 import json
 import uuid
 from collections import defaultdict
@@ -89,7 +90,7 @@ class Fulfiller:
 
     async def _run(self, db: AsyncSession, order_id: uuid.UUID) -> FulfilOutcome:
         order = await db.get(Order, order_id)
-        if order is None or order.status in ("fulfilled", "cancelled", "refunded"):
+        if order is None or order.status in ("fulfilled", "cancelled", "refunded", "preorder"):
             return FulfilOutcome("stopped")
         sf = await db.get(Storefront, order.storefront_id)
         assert sf is not None
@@ -126,6 +127,21 @@ class Fulfiller:
             return FulfilOutcome("done")
         if attention or any(i.status == "failed" for i in items):
             order.status = "partially_fulfilled" if delivered else "needs_attention"
+            from app.orders.notify import notify, ref_of
+
+            await notify(
+                db,
+                "order_attention",
+                f"Order #{order.order_number} needs attention",
+                (order.last_error or "A purchase failed; open the order to retry or handle it.")[:500],
+                link=f"/orders/{order.id}",
+                tone="bad",
+                ref=ref_of(
+                    "order-attention",
+                    order.id,
+                    hashlib.sha1((order.last_error or "").encode(), usedforsecurity=False).hexdigest()[:10],
+                ),
+            )
             await db.commit()
             await self._note(
                 sf,

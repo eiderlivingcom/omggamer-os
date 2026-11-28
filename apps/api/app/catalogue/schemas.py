@@ -235,6 +235,7 @@ class ProductDetail(BaseModel):
     match_key: str
     product_type: str
     product_status: str
+    preorder_enabled: bool = True
     brand: str | None
     developer: str | None
     publisher: str | None
@@ -258,6 +259,7 @@ class ProductUpdateIn(BaseModel):
     publisher: str | None = Field(default=None, max_length=300)
     release_date: date | None = None
     product_status: Literal["draft", "review", "archived"] | None = None
+    preorder_enabled: bool | None = None
 
 
 class MergeIn(BaseModel):

@@ -121,6 +121,10 @@ class Product(UUIDPk, Timestamps, Base):
     product_status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft", index=True)
     # OMGGamer game code, e.g. OMG-G004218 (app.catalogue.sku). Set once, never reused.
     sku: Mapped[str | None] = mapped_column(String(24), unique=True)
+    # Out of stock at every supplier: the store sells a pre-order for a 10% deposit (Orders > Pre-orders).
+    preorder_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
 
 
 class ProductVariant(UUIDPk, Timestamps, Base):

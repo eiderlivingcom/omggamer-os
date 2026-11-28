@@ -112,6 +112,8 @@ class VariantPrice(Base):
     pushed_sale_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     pushed_in_stock: Mapped[bool | None] = mapped_column(Boolean)
     pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the store last sold it for (sale price when on sale), kept while it is out of stock: pre-orders.
+    last_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
 class PriceHistory(Base):

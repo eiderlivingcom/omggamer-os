@@ -656,6 +656,27 @@ def orders_fulfil(order_id: str) -> str:
     return str(outcome.state)
 
 
+@celery_app.task(base=ReliableTask, name="orders.preorders")  # type: ignore[misc]
+def orders_preorders() -> str:
+    """Pre-orders: tell staff when a supplier has stock again; move unpaid deposits to the balance."""
+    return asyncio.run(_preorders())
+
+
+async def _preorders() -> str:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.orders.preorders import check_stock, expire
+
+    engine = _session_engine()
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            found = await check_stock(db)
+            expired = await expire(db)
+        return f"stock {found}, expired {expired}"
+    finally:
+        await engine.dispose()
+
+
 async def _supplier_status(inbox_id: str) -> str | None:
     from sqlalchemy.ext.asyncio import async_sessionmaker
 

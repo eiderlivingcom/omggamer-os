@@ -25,7 +25,15 @@ from app.db.models.jobs import (
     PublishingQueueItem,
     WebhookInbox,
 )
-from app.db.models.orders import DeliveredKey, Order, OrderEvent, OrderItem, SupplierOrder
+from app.db.models.orders import (
+    DeliveredKey,
+    Notification,
+    Order,
+    OrderEvent,
+    OrderItem,
+    Preorder,
+    SupplierOrder,
+)
 from app.db.models.pricing import CategoryMappingRule, CurrencyRate, PriceHistory, PricingRule, VariantPrice
 from app.db.models.settings import AiPrompt, AppSetting, IntegrationCredential
 
@@ -43,10 +51,12 @@ __all__ = [
     "ImportLog",
     "IntegrationCredential",
     "MatchSuggestion",
+    "Notification",
     "Order",
     "OrderEvent",
     "OrderItem",
     "Permission",
+    "Preorder",
     "PriceHistory",
     "PricingRule",
     "Product",

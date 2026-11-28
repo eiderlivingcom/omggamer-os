@@ -52,7 +52,12 @@ class OMG_Connector_Orders
                 'quantity' => (int) $item->get_quantity(),
                 'line_total' => wc_format_decimal($item->get_total(), 2),
             ];
+            $pre = class_exists('OMG_Connector_Preorders') ? OMG_Connector_Preorders::payload_for($item) : null;
+            if ($pre) {
+                $items[count($items) - 1]['preorder'] = $pre;
+            }
         }
+        $is_pre = (bool) array_filter($items, static function ($i) { return isset($i['preorder']); });
         return [
             'order_id' => (string) $order->get_id(),
             'number' => (string) $order->get_order_number(),
@@ -61,6 +66,9 @@ class OMG_Connector_Orders
             'total' => wc_format_decimal($order->get_total(), 2),
             'items' => $items,
             'details' => self::details($order),
+            // Pre-orders (connector 1.10): a deposit order is never fulfilled; a balance order says what it pays.
+            'preorder' => $is_pre,
+            'preorder_balance_for' => (string) ($order->get_meta('_omg_preorder_balance_for') ?: ''),
         ];
     }
 

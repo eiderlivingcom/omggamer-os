@@ -445,6 +445,18 @@ class OMG_Connector_Products
             }
         }
         $product->set_manage_stock(false);
+        // Out of stock at every supplier: sold as a pre-order for 10% of the last price (connector 1.10).
+        $pre = isset($v['preorder_price']) && $v['preorder_price'] !== null && $v['preorder_price'] !== '' ? wc_format_decimal($v['preorder_price']) : '';
+        if (!$in_stock && $pre !== '' && (float) $pre > 0) {
+            $product->set_regular_price($pre);
+            $product->set_sale_price('');
+            $product->update_meta_data('_omg_preorder', '1');
+            $product->set_backorders('notify');
+            $product->set_stock_status('onbackorder');
+            return;
+        }
+        $product->delete_meta_data('_omg_preorder');
+        $product->set_backorders('no');
         $product->set_stock_status($in_stock ? 'instock' : 'outofstock');
     }
 

@@ -4,7 +4,7 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.ai import queue as ai_queue
 from app.catalogue.bulk import BulkService
@@ -44,6 +44,7 @@ from app.db.models import (
     AuditLog,
     Product,
     ProductContent,
+    ProductVariant,
     PublishingQueueItem,
     Storefront,
     StorefrontProductMapping,
@@ -51,6 +52,7 @@ from app.db.models import (
     SupplierProduct,
     SyncLog,
     User,
+    VariantPrice,
 )
 from app.modules.audit.service import record
 from app.publishing import queue as publish_queue
@@ -161,6 +163,7 @@ async def _detail(db: DB, p: Product) -> ProductDetail:
         match_key=p.match_key,
         product_type=p.product_type,
         product_status=p.product_status,
+        preorder_enabled=p.preorder_enabled,
         brand=p.brand,
         developer=p.developer,
         publisher=p.publisher,
@@ -221,6 +224,17 @@ async def update_product(
         # The slug follows the title only while the product has never been published.
         if p.product_status in ("draft", "review"):
             p.slug = await CatalogueService(db).products.unique_slug(p.canonical_title, exclude_id=p.id)
+    if "preorder_enabled" in changes:
+        # Send its out-of-stock options to the store again so pre-order turns on or off there.
+        await db.execute(
+            update(VariantPrice)
+            .where(
+                VariantPrice.variant_id.in_(
+                    select(ProductVariant.id).where(ProductVariant.product_id == p.id)
+                )
+            )
+            .values(pushed_at=None)
+        )
     if changes:
         await record(
             db,

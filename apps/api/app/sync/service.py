@@ -30,7 +30,7 @@ from app.db.models import (
     SyncLog,
 )
 from app.db.models.pricing import VariantPrice
-from app.pricing.engine import PricingEngine, Quote, storefront_currency
+from app.pricing.engine import PricingEngine, Quote, preorder_price, storefront_currency
 from app.publishing.connector import ConnectorClient
 from app.suppliers import registry
 from app.suppliers.base import SupplierNotFound
@@ -163,6 +163,17 @@ async def push_prices(
                 ).scalars()
             )
             by_variant = {v.id: v for v in variants}
+            pre_ok = dict(
+                (
+                    await db.execute(
+                        select(Product.id, Product.preorder_enabled).where(
+                            Product.id.in_({v.product_id for v in variants})
+                        )
+                    )
+                )
+                .tuples()
+                .all()
+            )
             # Which store listing has each option (games can have one listing per platform).
             listing_of: dict[str, str] = {}
             for m in (
@@ -197,6 +208,9 @@ async def push_prices(
                         "sale_price": str(r.sale_price) if r.sale_price is not None else None,
                         "floor_price": str(r.floor_price) if r.floor_price is not None else None,
                         "in_stock": bool(r.available and r.selling_price is not None),
+                        "preorder_price": preorder_price(
+                            r, bool(pre_ok.get(by_variant[r.variant_id].product_id, False))
+                        ),
                     }
                     for r in chunk
                 ]

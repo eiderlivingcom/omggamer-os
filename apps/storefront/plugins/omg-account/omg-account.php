@@ -6,7 +6,7 @@
  *              communication preferences, password and security; payment settings with an account balance
  *              (top-ups issued by OMGGamer and redeemable top-up codes, payable at checkout), transactions and
  *              the PRO membership. Orders get a unique 5–9 digit order number; customers a 9-digit customer ID.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires Plugins: woocommerce
  * Author: OMGGamer
  */
@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('OMG_ACCOUNT_VERSION', '1.1.0');
+define('OMG_ACCOUNT_VERSION', '1.2.0');
 define('OMG_ACCOUNT_URL', plugin_dir_url(__FILE__));
 
 require_once __DIR__ . '/includes/class-omg-wallet.php';

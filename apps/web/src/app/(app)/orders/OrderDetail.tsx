@@ -36,7 +36,15 @@ export type DetailItem = {
 
 export type OrderMoney = {
   sold: string; omg_items: string; supplier_cost: string | null; cost_basis: "paid" | "planned";
-  payment_fee: string | null; profit: string | null; margin: string | null;
+  payment_fee: string | null; profit: string | null; margin: string | null; deposit?: string | null;
+};
+
+export type PreorderRow = {
+  id: string; order_id: string; order_item_id: string; status: string; quantity: number; currency: string;
+  full_price: string; deposit: string; total: string; paid: string; balance: string;
+  balance_order_id: string | null; balance_external_id: string | null; pay_url: string | null; gift_code: string | null;
+  stock_seen_at: string | null; notified_at: string | null; due_at: string | null; resolved_at: string | null;
+  note: string | null; created_at: string;
 };
 
 export type Detail = {
@@ -45,6 +53,8 @@ export type Detail = {
   items: DetailItem[];
   money: OrderMoney;
   details: OrderDetails;
+  preorders?: PreorderRow[];
+  paid_by_preorder?: PreorderRow[];
   supplier_orders: { id: string; reference: string; external_order_id: string | null; supplier?: string | null; status: string; total_price: string | null; payment_price: string | null; keys_returned_at: string | null; last_error: string | null; created_at: string }[];
   events: { event: string; message: string; created_at: string }[];
 };
@@ -54,9 +64,15 @@ type Tone = "ok" | "warn" | "bad" | "info" | "muted";
 export const TONE: Record<string, "ok" | "warn" | "bad" | "info" | "muted"> = {
   received: "info", processing: "info", awaiting_keys: "info", fulfilled: "ok", partially_fulfilled: "warn",
   needs_attention: "bad", cancelled: "muted", refunded: "muted", delivered: "ok", purchased: "info", pending: "muted",
-  purchasing: "info", failed: "bad", completed: "ok", unknown: "warn", canceled: "muted",
+  purchasing: "info", failed: "bad", completed: "ok", unknown: "warn", canceled: "muted", preorder: "info",
+  waiting: "muted", stock_available: "ok", notified: "info", balance_paid: "ok", wallet: "muted", gift_card: "muted",
+  closed: "muted",
 };
-export const label = (s: string) => s.replace(/_/g, " ");
+const LABELS: Record<string, string> = {
+  preorder: "pre-order", waiting: "waiting for stock", stock_available: "back in stock", notified: "customer notified",
+  balance_paid: "balance paid", wallet: "deposit to balance", gift_card: "gift code sent",
+};
+export const label = (s: string) => LABELS[s] ?? s.replace(/_/g, " ");
 
 /** Browser and operating system from a user agent, good enough for staff to read at a glance. */
 export function readAgent(ua: Str): { browser: string; os: string } | null {
@@ -115,6 +131,78 @@ function Figure({ label, value, hint, tone }: { label: string; value: ReactNode;
       <div className="text-xs font-medium text-ink-500">{label}</div>
       <div className={cx("mt-1 font-mono text-xl font-semibold tabular-nums", tone === "bad" ? "text-rose-600" : tone === "ok" ? "text-emerald-700" : "text-ink-900")}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-ink-500">{hint}</div>}
+    </div>
+  );
+}
+
+/** Deposit, balance, today's supplier cost and the staff actions of a pre-order (deposit) order. */
+export function PreorderPanel({
+  open, manage, act,
+}: {
+  open: Pick<Detail, "items" | "currency" | "preorders">;
+  manage: boolean;
+  act: (path: string, ok: string, confirmText?: string) => void;
+}) {
+  const rows = open.preorders ?? [];
+  if (!rows.length) return <Notice tone="info">This pre-order has no deposit lines recorded.</Notice>;
+  return (
+    <div className="space-y-3">
+      {rows.map((p) => {
+        const item = open.items.find((i) => i.id === p.order_item_id);
+        const cost = item?.cost != null ? Number(item.cost) : null;
+        const profit = cost != null ? Number(p.total) - cost : null;
+        const live = ["waiting", "stock_available", "notified"].includes(p.status);
+        return (
+          <div key={p.id} className="rounded-lg border border-brand-200 bg-brand-50/40 p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-ink-900">Pre-order{rows.length > 1 && item?.name ? `: ${item.name}` : ""}</span>
+              <Pill tone={TONE[p.status] ?? "muted"}>{label(p.status)}</Pill>
+              {p.due_at && p.status === "notified" && <span className="text-xs text-ink-500">Pay by {fmtDate(p.due_at)}, then the deposit moves to their balance</span>}
+            </div>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-5">
+              <Figure label="Locked price" value={money(p.total, p.currency)} hint={p.quantity > 1 ? `${p.quantity} x ${money(p.full_price, p.currency)}` : undefined} />
+              <Figure label="Deposit paid" value={money(p.paid, p.currency)} hint="10%" />
+              <Figure label="Balance due" value={money(p.balance, p.currency)} />
+              <Figure
+                label="Supplier cost now"
+                value={cost != null ? money(String(cost), p.currency) : "—"}
+                hint={item?.supplier ? `${item.supplier}${item.seller ? ` (${item.seller})` : ""}` : "no supplier stock"}
+              />
+              <Figure label={profit != null && profit < 0 ? "Loss if bought now" : "Profit if bought now"} value={profit != null ? money(profit.toFixed(2), p.currency) : "—"} tone={profit != null ? (profit < 0 ? "bad" : "ok") : undefined} />
+            </div>
+            {p.balance_order_id && (
+              <p className="mt-3 text-sm"><Link className="font-medium text-brand-700 hover:underline" href={`/orders/${p.balance_order_id}`}>Open the balance order</Link></p>
+            )}
+            {p.status === "notified" && p.pay_url && <p className="mt-2 break-all text-xs text-ink-500">Customer pay link: {p.pay_url}</p>}
+            {p.gift_code && <p className="mt-2 text-sm text-ink-700">Gift code ending {p.gift_code} sent to the customer.</p>}
+            {p.note && <p className="mt-2 text-xs text-ink-500">{p.note}</p>}
+            {manage && live && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  onClick={() =>
+                    act(
+                      `/preorders/${p.id}/notify`,
+                      "Balance payment created and the customer told.",
+                      `${p.status === "notified" ? "Send the pay link again" : "Tell the customer it is available"} and ask for ${money(p.balance, p.currency)}?${profit != null && profit < 0 ? " Buying it now makes a loss." : ""}`,
+                    )
+                  }
+                >
+                  {p.status === "notified" ? "Notify again" : "Notify customer"}
+                </Button>
+                <Button variant="ghost" onClick={() => act(`/preorders/${p.id}/wallet`, "Deposit moved to the customer's OMG balance.", `Move the ${money(p.paid, p.currency)} deposit to the customer's OMG balance? This closes the pre-order.`)}>
+                  Move deposit to balance
+                </Button>
+                <Button variant="ghost" onClick={() => act(`/preorders/${p.id}/gift-card`, "Gift code created and emailed.", `Turn the ${money(p.paid, p.currency)} deposit into a gift code for the customer? This closes the pre-order.`)}>
+                  Send gift code
+                </Button>
+                <Button variant="ghost" onClick={() => act(`/preorders/${p.id}/close`, "Pre-order closed.", "Close this pre-order without moving any money (for example after refunding it in WooCommerce)?")}>
+                  Close
+                </Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -232,6 +320,17 @@ export function OrderDetail({
         </div>
         {open.last_error && open.status !== "fulfilled" && <div className="mb-4"><Notice tone="bad">{open.last_error}</Notice></div>}
 
+        {open.paid_by_preorder?.map((p) => (
+          <div key={p.id} className="mb-4">
+            <Notice tone="info">
+              Pays the balance of a pre-order: the {money(p.paid, p.currency)} deposit paid earlier is included in Customer paid.{" "}
+              <Link className="font-medium underline" href={`/orders/${p.order_id}`}>Open the pre-order</Link>
+            </Notice>
+          </div>
+        ))}
+        {open.status === "preorder" ? (
+          <PreorderPanel open={open} manage={manage} act={act} />
+        ) : (
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-ink-50 p-4 sm:grid-cols-3 xl:grid-cols-6">
           <div className="min-w-0">
             <div className="text-xs font-medium text-ink-500">Supplier</div>
@@ -244,8 +343,9 @@ export function OrderDetail({
           <Figure label={m.profit != null && Number(m.profit) < 0 ? "Loss" : "Profit"} value={money(m.profit, cur)} tone={profitTone(m.profit)} />
           <Figure label="Margin" value={m.margin != null ? `${m.margin}%` : "—"} tone={profitTone(m.margin)} />
         </div>
+        )}
 
-        {manage && <div className="mt-4"><OrderActions open={open} act={act} /></div>}
+        {manage && open.status !== "preorder" && <div className="mt-4"><OrderActions open={open} act={act} /></div>}
       </Card>
 
       <Card title="Items">

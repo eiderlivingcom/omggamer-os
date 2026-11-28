@@ -37,6 +37,9 @@ class OMG_Connector_Checkout
             if ($vid === '') {
                 continue; // not an OMGGamer OS product
             }
+            if (class_exists('OMG_Connector_Preorders') && OMG_Connector_Preorders::is_preorder($line['data'] ?? null)) {
+                continue; // a pre-order: no stock is expected
+            }
             $items[] = ['variant_id' => $vid, 'quantity' => (int) $line['quantity']];
             $names[$vid] = ['name' => $line['data'] ? $line['data']->get_name() : '', 'product_id' => $pid];
         }

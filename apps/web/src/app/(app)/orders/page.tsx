@@ -5,7 +5,7 @@ import { Card, Empty, Notice, PageHeader, Pill, Stat, cx, fmtDate } from "@/comp
 import { money } from "@/components/status";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import { OrderActions, OrderItems, TONE, countryName, flag, label, type Detail } from "./OrderDetail";
+import { OrderActions, OrderItems, PreorderPanel, TONE, countryName, flag, label, type Detail } from "./OrderDetail";
 
 type OrderRow = {
   id: string;
@@ -139,7 +139,7 @@ export default function OrdersPage() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Order number" aria-label="Search orders" className="h-8 w-36 rounded-md border border-ink-200 px-2 text-sm" />
             <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by status" className="h-8 rounded-md border border-ink-200 bg-white px-2 text-sm">
               <option value="">All</option>
-              {["needs_attention", "partially_fulfilled", "processing", "awaiting_keys", "fulfilled", "refunded", "cancelled"].map((s) => <option key={s} value={s}>{label(s)}</option>)}
+              {["needs_attention", "partially_fulfilled", "preorder", "processing", "awaiting_keys", "fulfilled", "refunded", "cancelled"].map((s) => <option key={s} value={s}>{label(s)}</option>)}
             </select>
           </div>
         }
@@ -201,7 +201,9 @@ export default function OrdersPage() {
                           <td colSpan={10} className="px-5 py-4">
                             {ex === "loading" ? <div className="h-24 animate-pulse rounded-lg bg-ink-100/60" /> : (
                               <div className="space-y-4">
-                                {manage && <OrderActions open={ex} act={(path, ok, c) => act(o.id, path, ok, c)} />}
+                                {ex.status === "preorder" ? (
+                                  <PreorderPanel open={ex} manage={manage} act={(path, ok, c) => act(o.id, path, ok, c)} />
+                                ) : manage && <OrderActions open={ex} act={(path, ok, c) => act(o.id, path, ok, c)} />}
                                 <div className="rounded-lg border border-ink-100 bg-white p-4"><OrderItems open={ex} tone={TONE} label={label} /></div>
                               </div>
                             )}

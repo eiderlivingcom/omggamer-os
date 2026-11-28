@@ -328,7 +328,8 @@ final class OMG_Markets_Feed
         if ($base['gallery']) {
             $item['g:additional_image_link'] = $base['gallery'];
         }
-        $item['g:availability'] = $p->is_in_stock() ? 'in_stock' : 'out_of_stock';
+        // Pre-orders (deposit while no supplier has stock) stay out of stock for Google: no release date to give.
+        $item['g:availability'] = $p->is_in_stock() && $p->get_meta('_omg_preorder') !== '1' ? 'in_stock' : 'out_of_stock';
         $item['g:price'] = self::money($regular, $cur);
         if ($p->is_on_sale() && $p->get_sale_price() !== '' && (float) $p->get_sale_price() < $regular) {
             $item['g:sale_price'] = self::money((float) $p->get_sale_price(), $cur);

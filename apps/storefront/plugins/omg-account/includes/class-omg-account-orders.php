@@ -346,6 +346,8 @@ final class OMG_Account_Orders
         }
         $orders = wc_get_account_endpoint_url('orders');
         echo '<nav class="oa-crumbs"><a href="' . esc_url(add_query_arg('type', $has_digital ? 'digital' : 'physical', $orders)) . '">My orders</a><span>›</span><b>Order details</b></nav>';
+        // Other plugins add a box above the order (e.g. the OMGGamer connector's pre-order status and choices).
+        do_action('omg_account_order_top', $o);
         echo '<section class="oa-card oa-sum"><dl>'
             . '<div><dt>Order placed on</dt><dd>' . esc_html(wc_format_datetime($o->get_date_created(), 'M j, Y')) . '</dd></div>'
             . '<div><dt>Order amount</dt><dd>' . wp_kses_post(wc_price($o->get_total(), ['currency' => $o->get_currency()])) . '</dd></div>'

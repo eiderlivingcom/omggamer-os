@@ -19,6 +19,7 @@ from app.db.models import (
     Order,
     OrderEvent,
     OrderItem,
+    Preorder,
     Product,
     ProductVariant,
     Storefront,
@@ -31,6 +32,8 @@ from app.db.models import (
 from app.modules.audit.service import record
 from app.orders import finance
 from app.orders.fulfil import DEFAULTS, event, order_settings
+from app.orders.notify import notify, ref_of
+from app.orders.preorders import link_balance, preorder_out, record_preorder
 from app.pricing.engine import PricingEngine
 from app.publishing.connector import ConnectorClient
 from app.suppliers import registry
@@ -80,6 +83,7 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
     except Exception as exc:
         raise AppError(422, "validation_error", "Send order_id and items.") from exc
     details = clean_details(data.get("details"))
+    is_preorder = bool(data.get("preorder"))
 
     stmt = (
         pg_insert(Order)
@@ -88,7 +92,7 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
             storefront_id=sf.id,
             external_order_id=ext[:80],
             order_number=str(data.get("number") or ext)[:80],
-            status="received",
+            status="preorder" if is_preorder else "received",
             store_status=str(data.get("status") or "")[:30],
             currency=str(data.get("currency") or "EUR")[:3].upper(),
             total=_dec(data.get("total")),
@@ -138,14 +142,44 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
             .on_conflict_do_nothing(index_elements=["order_id", "external_item_id"])
             .returning(OrderItem.id)
         )
-        created += len(res.all())
+        new_id = res.scalar_one_or_none()
+        if new_id is None:
+            continue
+        created += 1
+        if is_preorder and isinstance(raw.get("preorder"), dict):
+            item = await db.get(OrderItem, new_id)
+            assert item is not None
+            await record_preorder(db, order, item, raw["preorder"])
+    balance_for = str(data.get("preorder_balance_for") or "")
     if created:
-        event(db, order, "received", f"Order {order.order_number} received with {created} OMGGamer item(s).")
+        kind = "pre-order" if is_preorder else "order"
+        event(
+            db,
+            order,
+            "received",
+            f"{kind.capitalize()} {order.order_number} received with {created} OMGGamer item(s).",
+        )
+        await notify(
+            db,
+            "preorder_new" if is_preorder else "order_new",
+            f"New {kind} #{order.order_number}",
+            f"{money_text(order.total, order.currency)}, {created} item(s)."
+            + (" Deposit paid; it waits for supplier stock." if is_preorder else ""),
+            link=f"/orders/{order.id}",
+            tone="info",
+            ref=ref_of("order-new", order.id),
+        )
+        if balance_for:
+            await link_balance(db, sf, order, balance_for)
     await db.commit()
     settings = await order_settings(db)
-    if created and settings["auto_fulfil"]:
+    if created and not is_preorder and settings["auto_fulfil"]:
         enqueue(order.id)
     return {"ok": True, "order_id": str(order.id), "items_added": created}
+
+
+def money_text(amount: Decimal, currency: str) -> str:
+    return f"{amount:.2f} {currency}"
 
 
 # ------------------------------------------------------------------ admin API
@@ -414,6 +448,8 @@ async def get_order(order_id: uuid.UUID, db: DB, _: User = require("orders:read"
         .tuples()
         .all()
     )
+    pres = list((await db.execute(select(Preorder).where(Preorder.order_id == o.id))).scalars())
+    paid_by = list((await db.execute(select(Preorder).where(Preorder.balance_order_id == o.id))).scalars())
     return {
         **_order_out(o),
         "items": [
@@ -442,7 +478,11 @@ async def get_order(order_id: uuid.UUID, db: DB, _: User = require("orders:read"
             }
             for i in items
         ],
-        "money": finance.order_money(o, list(money.values()), fee_total),
+        "money": finance.order_money(
+            o, list(money.values()), fee_total, sum((p.deposit * p.quantity for p in paid_by), Decimal("0"))
+        ),
+        "preorders": [preorder_out(p) for p in pres],
+        "paid_by_preorder": [preorder_out(p) for p in paid_by],
         "details": o.details or {},
         "supplier_orders": [
             {

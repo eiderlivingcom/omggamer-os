@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { CURRENT_PHASE, NAV } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import { Icon } from "./icon";
+import { NotificationBell } from "./notifications";
 import { cx } from "./ui";
 
 function isActive(path: string, href: string) {
@@ -131,7 +132,13 @@ export function Shell({ children }: { children: ReactNode }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/omggamer-logo.svg" alt="OMGGamer" width={100} height={28} className="h-7 w-auto" />
           <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-500">OS</span>
+          {canOrders && <div className="ml-auto"><NotificationBell /></div>}
         </header>
+        {canOrders && (
+          <div className="sticky top-0 z-20 hidden h-14 items-center justify-end border-b border-ink-100 bg-ink-50/90 px-8 backdrop-blur lg:flex">
+            <NotificationBell />
+          </div>
+        )}
         <main className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{loading ? <div className="h-40 animate-pulse rounded-xl bg-white" /> : children}</main>
       </div>
     </div>
