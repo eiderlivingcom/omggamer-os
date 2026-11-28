@@ -452,6 +452,11 @@ async def test_order_shows_supplier_cost_profit_and_customer_details(
     m = d["money"]
     assert m["sold"] == "50.00" and m["supplier_cost"] == "35.00" and m["payment_fee"] == "1.50"
     assert m["profit"] == "13.50" and m["margin"] == "27.0"
+    listed = (await client.get("/api/v1/orders")).json()
+    row = next((r for r in listed if r["id"] == str(oid)), None)
+    assert row, (oid, listed)
+    assert row["supplier"] == "Kinguin" and row["title"] and row["more_items"] == len(d["items"]) - 1
+    assert row["country"] == DETAILS["billing"]["country"] and row["quantity"] >= 2
 
 
 async def test_older_orders_fetch_their_details_from_the_store(

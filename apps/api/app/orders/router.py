@@ -19,6 +19,8 @@ from app.db.models import (
     Order,
     OrderEvent,
     OrderItem,
+    Product,
+    ProductVariant,
     Storefront,
     Supplier,
     SupplierOffer,
@@ -284,8 +286,66 @@ async def list_orders(
         stmt = stmt.where(Order.status == status)
     if q:
         stmt = stmt.where((Order.external_order_id == q.strip()) | (Order.order_number == q.strip()))
-    rows = (await db.execute(stmt.order_by(Order.created_at.desc()).limit(limit))).scalars()
-    return [_order_out(o) for o in rows]
+    orders = list((await db.execute(stmt.order_by(Order.created_at.desc()).limit(limit))).scalars())
+    return await _list_rows(db, orders)
+
+
+async def _list_rows(db: DB, orders: list[Order]) -> list[dict[str, Any]]:
+    """Order rows with what staff scan for: first item, SKU, platform, buyer country and supplier."""
+    if not orders:
+        return []
+    items = (
+        await db.execute(
+            select(OrderItem, ProductVariant.sku, ProductVariant.platform, Product.sku)
+            .outerjoin(ProductVariant, ProductVariant.id == OrderItem.variant_id)
+            .outerjoin(Product, Product.id == OrderItem.product_id)
+            .where(OrderItem.order_id.in_([o.id for o in orders]))
+            .order_by(OrderItem.created_at)
+        )
+    ).tuples()
+    by_order: dict[uuid.UUID, list[tuple[OrderItem, str | None, str | None]]] = {}
+    for i, vsku, platform, psku in items:
+        by_order.setdefault(i.order_id, []).append((i, vsku or psku, platform))
+    offer_ids = {i.offer_id for rows in by_order.values() for i, _, _ in rows if i.offer_id}
+    offer_supplier: dict[uuid.UUID, str] = {}
+    if offer_ids:
+        q = (
+            select(SupplierOffer.id, Supplier.name)
+            .join(SupplierProduct, SupplierProduct.id == SupplierOffer.supplier_product_id)
+            .join(Supplier, Supplier.id == SupplierProduct.supplier_id)
+            .where(SupplierOffer.id.in_(offer_ids))
+        )
+        offer_supplier = {k: v for k, v in (await db.execute(q)).tuples().all()}
+    bought: dict[uuid.UUID, str] = {}
+    q2 = (
+        select(SupplierOrder.order_id, Supplier.name)
+        .join(Supplier, Supplier.id == SupplierOrder.supplier_id)
+        .where(SupplierOrder.order_id.in_([o.id for o in orders]))
+        .order_by(SupplierOrder.created_at)
+    )
+    for k, v in (await db.execute(q2)).tuples().all():
+        bought.setdefault(k, v)
+    out = []
+    for o in orders:
+        rows = by_order.get(o.id, [])
+        first = rows[0] if rows else None
+        d = o.details or {}
+        billing: dict[str, Any] = d["billing"] if isinstance(d.get("billing"), dict) else {}
+        client: dict[str, Any] = d["client"] if isinstance(d.get("client"), dict) else {}
+        suppliers = {offer_supplier[i.offer_id] for i, _, _ in rows if i.offer_id in offer_supplier}
+        out.append(
+            {
+                **_order_out(o),
+                "title": first[0].name if first else None,
+                "more_items": max(len(rows) - 1, 0),
+                "quantity": sum(i.quantity for i, _, _ in rows),
+                "sku": first[1] if first else None,
+                "platform": first[2] if first else None,
+                "country": (billing.get("country") or client.get("geo_country") or None),
+                "supplier": bought.get(o.id) or (sorted(suppliers)[0] if suppliers else None),
+            }
+        )
+    return out
 
 
 @router.post("/orders/{order_id}/refresh-details", response_model=dict[str, Any])

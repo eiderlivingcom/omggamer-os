@@ -51,6 +51,13 @@ export type Detail = {
 
 type Tone = "ok" | "warn" | "bad" | "info" | "muted";
 
+export const TONE: Record<string, "ok" | "warn" | "bad" | "info" | "muted"> = {
+  received: "info", processing: "info", awaiting_keys: "info", fulfilled: "ok", partially_fulfilled: "warn",
+  needs_attention: "bad", cancelled: "muted", refunded: "muted", delivered: "ok", purchased: "info", pending: "muted",
+  purchasing: "info", failed: "bad", completed: "ok", unknown: "warn", canceled: "muted",
+};
+export const label = (s: string) => s.replace(/_/g, " ");
+
 /** Browser and operating system from a user agent, good enough for staff to read at a glance. */
 export function readAgent(ua: Str): { browser: string; os: string } | null {
   if (!ua) return null;
@@ -84,7 +91,7 @@ export function readAgent(ua: Str): { browser: string; os: string } | null {
   return { browser, os };
 }
 
-const flag = (cc: Str) =>
+export const flag = (cc: Str) =>
   cc && /^[A-Z]{2}$/i.test(cc) ? String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "";
 
 function Rows({ rows }: { rows: [string, ReactNode][] }) {
@@ -114,68 +121,31 @@ function Figure({ label, value, hint, tone }: { label: string; value: ReactNode;
 
 const profitTone = (p: Str): "ok" | "bad" | undefined => (p == null ? undefined : Number(p) < 0 ? "bad" : "ok");
 
-export function OrderDetail({
-  open, manage, tone, label, act, refresh, refreshing,
-}: {
-  open: Detail;
-  manage: boolean;
-  tone: Record<string, Tone>;
-  label: (s: string) => string;
-  act: (path: string, ok: string, confirmText?: string) => void;
-  refresh: () => void;
-  refreshing: boolean;
-}) {
-  const d = open.details ?? {};
-  const m = open.money;
-  const cur = open.currency;
-  const agent = readAgent(d.client?.user_agent);
-  const country = d.billing?.country || d.client?.geo_country;
-  const place = [d.billing?.city, d.billing?.state, d.billing?.postcode].filter(Boolean).join(", ");
-  const planned = m.cost_basis !== "paid";
-  const fee = d.payment?.fee ? money(d.payment.fee, d.payment.fee_currency || cur) : null;
-  const t = d.totals ?? {};
-  const a = d.attribution ?? {};
+export const countryName = (cc: Str) => {
+  if (!cc) return "";
+  try {
+    return new Intl.DisplayNames(undefined, { type: "region" }).of(cc.toUpperCase()) ?? cc;
+  } catch {
+    return cc;
+  }
+};
+
+export function OrderActions({ open, act }: { open: Pick<Detail, "id" | "status">; act: (path: string, ok: string, confirmText?: string) => void }) {
   const done = ["fulfilled", "cancelled", "refunded"].includes(open.status);
-
   return (
-    <div className="space-y-6">
-      <Card
-        title={`Order #${open.order_number ?? open.external_order_id}`}
-        aside={
-          <div className="flex items-center gap-2">
-            {d.admin_url && <a href={d.admin_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand-700 hover:underline">Open in WooCommerce</a>}
-            <Pill tone={tone[open.status] ?? "muted"}>{label(open.status)}</Pill>
-          </div>
-        }
-      >
-        <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-500">
-          <span>Placed {fmtDate(d.created_at || open.created_at)}</span>
-          {open.fulfilled_at && <span>Delivered {fmtDate(open.fulfilled_at)}</span>}
-          {open.store_status && <span>Store status: {label(open.store_status)}</span>}
-          {open.attempts > 0 && <span>{open.attempts} {open.attempts === 1 ? "attempt" : "attempts"}</span>}
-        </div>
-        {open.last_error && open.status !== "fulfilled" && <div className="mb-4"><Notice tone="bad">{open.last_error}</Notice></div>}
-
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-ink-50 p-4 sm:grid-cols-5">
-          <Figure label="Customer paid" value={money(m.sold, cur)} hint={m.omg_items !== m.sold ? `${money(m.omg_items, cur)} for keys` : undefined} />
-          <Figure label={planned ? "Supplier cost (estimate)" : "Supplier cost"} value={money(m.supplier_cost, cur)} hint={planned ? "not bought yet" : "paid"} />
-          <Figure label="Payment fee" value={m.payment_fee ? money(m.payment_fee, cur) : "—"} hint={m.payment_fee ? undefined : "not reported"} />
-          <Figure label={m.profit != null && Number(m.profit) < 0 ? "Loss" : "Profit"} value={money(m.profit, cur)} tone={profitTone(m.profit)} />
-          <Figure label="Margin" value={m.margin != null ? `${m.margin}%` : "—"} tone={profitTone(m.margin)} />
-        </div>
-
-        {manage && (
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             {!done && <Button onClick={() => act(`/orders/${open.id}/retry`, "Retry queued.")}>Retry</Button>}
             <Button variant="ghost" onClick={() => act(`/orders/${open.id}/resend-keys`, "Keys will be sent to the store again.")}>Resend keys to store</Button>
             {!["fulfilled", "refunded"].includes(open.status) && <Button variant="ghost" onClick={() => act(`/orders/${open.id}/resolve`, "Marked as handled.", "Mark this order as handled by hand?")}>Mark handled</Button>}
             {!["cancelled", "refunded"].includes(open.status) && <Button variant="ghost" onClick={() => act(`/orders/${open.id}/cancel`, "Order cancelled.", "Cancel this order? Only possible before anything was bought.")}>Cancel</Button>}
             {open.status !== "refunded" && <Button variant="danger" onClick={() => act(`/orders/${open.id}/refund`, "Refund recorded. Refund the payment in WooCommerce.", "Mark this order refunded? Unused Kinguin keys are returned to Kinguin (within 24 hours, unclaimed keys only, once per order); Foxreload keys cannot be returned through the API.")}>Refund</Button>}
           </div>
-        )}
-      </Card>
+  );
+}
 
-      <Card title="Items">
+export function OrderItems({ open, tone, label }: { open: Pick<Detail, "items" | "currency">; tone: Record<string, Tone>; label: (s: string) => string }) {
+  const cur = open.currency;
+  return (
         <ul className="divide-y divide-ink-100">
           {open.items.map((i) => (
             <li key={i.id} className="py-3 first:pt-0 last:pb-0">
@@ -217,6 +187,69 @@ export function OrderDetail({
             </li>
           ))}
         </ul>
+  );
+}
+
+export function OrderDetail({
+  open, manage, tone, label, act, refresh, refreshing,
+}: {
+  open: Detail;
+  manage: boolean;
+  tone: Record<string, Tone>;
+  label: (s: string) => string;
+  act: (path: string, ok: string, confirmText?: string) => void;
+  refresh: () => void;
+  refreshing: boolean;
+}) {
+  const d = open.details ?? {};
+  const m = open.money;
+  const cur = open.currency;
+  const agent = readAgent(d.client?.user_agent);
+  const country = d.billing?.country || d.client?.geo_country;
+  const place = [d.billing?.city, d.billing?.state, d.billing?.postcode].filter(Boolean).join(", ");
+  const planned = m.cost_basis !== "paid";
+  const fee = d.payment?.fee ? money(d.payment.fee, d.payment.fee_currency || cur) : null;
+  const t = d.totals ?? {};
+  const a = d.attribution ?? {};
+  const sellers = [...new Set(open.items.map((i) => i.supplier && `${i.supplier}${i.seller ? ` (${i.seller})` : ""}`).filter(Boolean))];
+
+  return (
+    <div className="space-y-6">
+      <Card
+        title={`Order #${open.order_number ?? open.external_order_id}`}
+        aside={
+          <div className="flex items-center gap-2">
+            {d.admin_url && <a href={d.admin_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand-700 hover:underline">Open in WooCommerce</a>}
+            <Pill tone={tone[open.status] ?? "muted"}>{label(open.status)}</Pill>
+          </div>
+        }
+      >
+        <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-500">
+          <span>Placed {fmtDate(d.created_at || open.created_at)}</span>
+          {open.fulfilled_at && <span>Delivered {fmtDate(open.fulfilled_at)}</span>}
+          {open.store_status && <span>Store status: {label(open.store_status)}</span>}
+          {open.attempts > 0 && <span>{open.attempts} {open.attempts === 1 ? "attempt" : "attempts"}</span>}
+        </div>
+        {open.last_error && open.status !== "fulfilled" && <div className="mb-4"><Notice tone="bad">{open.last_error}</Notice></div>}
+
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-ink-50 p-4 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-ink-500">Supplier</div>
+            <div className="mt-1 text-base font-semibold text-ink-900">{sellers.length ? sellers.join(", ") : "None in stock"}</div>
+            <div className="mt-0.5 text-xs text-ink-500">{planned ? "planned" : "bought"}</div>
+          </div>
+          <Figure label="Customer paid" value={money(m.sold, cur)} hint={m.omg_items !== m.sold ? `${money(m.omg_items, cur)} for keys` : undefined} />
+          <Figure label={planned ? "Supplier cost (estimate)" : "Supplier cost"} value={money(m.supplier_cost, cur)} hint={planned ? "not bought yet" : "paid"} />
+          <Figure label="Payment fee" value={m.payment_fee ? money(m.payment_fee, cur) : "—"} hint={m.payment_fee ? undefined : "not reported"} />
+          <Figure label={m.profit != null && Number(m.profit) < 0 ? "Loss" : "Profit"} value={money(m.profit, cur)} tone={profitTone(m.profit)} />
+          <Figure label="Margin" value={m.margin != null ? `${m.margin}%` : "—"} tone={profitTone(m.margin)} />
+        </div>
+
+        {manage && <div className="mt-4"><OrderActions open={open} act={act} /></div>}
+      </Card>
+
+      <Card title="Items">
+        <OrderItems open={open} tone={tone} label={label} />
       </Card>
 
       {d.unavailable && !d.customer && (

@@ -97,7 +97,7 @@ def order_money(order: Order, lines: list[ItemMoney], fee_total: Decimal | None)
     payment fee."""
     total = Decimal(order.total or 0).quantize(CENT)
     known = all(line.cost is not None for line in lines)
-    cost = sum((line.cost or Decimal("0")) for line in lines).quantize(CENT)
+    cost = sum((line.cost or Decimal("0") for line in lines), Decimal("0")).quantize(CENT)
     fee = (fee_total or Decimal("0")).quantize(CENT)
     profit = (total - cost - fee).quantize(CENT) if known else None
     return {
