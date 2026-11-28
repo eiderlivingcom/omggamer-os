@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: OMGGamer service fee
- * Description: Adds a service fee (6.5% by default) to every order at checkout once the buyer has chosen a
+ * Description: Adds a service fee (0.50 + 6.5% by default) to every order at checkout once the buyer has chosen a
  *              payment method. It is the same for every payment method, is shown as its own line in the order
  *              summary before "Place order", and is worked out on the amount after discounts (a 100% coupon
  *              means no fee). Set the rate under WooCommerce → Settings → General → "Service fee %" (0 turns it
@@ -16,6 +16,7 @@ if (!defined('ABSPATH')) {
 final class OMG_Service_Fee
 {
     private const OPTION = 'omg_service_fee_pct';
+    private const FIXED = 'omg_service_fee_fixed';
     private const SESSION = 'omg_service_fee_on';
     private const NS = 'omg-service-fee';
 
@@ -35,6 +36,24 @@ final class OMG_Service_Fee
         return is_numeric($v) ? max(0.0, min(50.0, (float) $v)) : 6.5;
     }
 
+    /** Fixed part of the fee, in the store's base currency (default 0.50). */
+    public static function fixed(): float
+    {
+        $v = get_option(self::FIXED, '0.50');
+        return is_numeric($v) ? max(0.0, min(50.0, (float) $v)) : 0.5;
+    }
+
+    /** The fixed part in the shopper's currency. */
+    private static function fixed_here(): float
+    {
+        $f = self::fixed();
+        if ($f > 0 && class_exists('OMG_Markets') && OMG_Markets::applies()) {
+            $c = OMG_Markets::convert($f);
+            return $c !== null ? (float) $c : $f;
+        }
+        return $f;
+    }
+
     private static function on(): bool
     {
         return function_exists('WC') && WC()->session && WC()->session->get(self::SESSION);
@@ -50,12 +69,16 @@ final class OMG_Service_Fee
     public static function add_fee(WC_Cart $cart): void
     {
         $rate = self::rate();
-        if ($rate <= 0 || !self::on()) {
+        if (($rate <= 0 && self::fixed() <= 0) || !self::on()) {
             return;
         }
         // The amount the buyer pays for the order: items after discounts, plus shipping.
         $base = (float) $cart->get_subtotal() - (float) $cart->get_discount_total() + (float) $cart->get_shipping_total();
-        $fee = round(max(0.0, $base) * $rate / 100, wc_get_price_decimals());
+        if ($base <= 0) {
+            return; // nothing to pay (e.g. a 100% coupon): no fee
+        }
+        // Service fee = fixed part (0.50 in the base currency, converted) + the percentage of the order amount.
+        $fee = round(self::fixed_here() + $base * $rate / 100, wc_get_price_decimals());
         if ($fee > 0) {
             $cart->add_fee('Service fee', $fee, false);
         }
@@ -98,7 +121,7 @@ final class OMG_Service_Fee
 
     public static function checkout_js(): void
     {
-        if (!function_exists('is_checkout') || !is_checkout() || is_wc_endpoint_url() || self::rate() <= 0) {
+        if (!function_exists('is_checkout') || !is_checkout() || is_wc_endpoint_url() || (self::rate() <= 0 && self::fixed() <= 0)) {
             return;
         }
         ?>
@@ -132,11 +155,19 @@ final class OMG_Service_Fee
         $settings[] = ['title' => 'OMGGamer service fee', 'type' => 'title', 'id' => 'omg_service_fee'];
         $settings[] = [
             'title' => 'Service fee %',
-            'desc' => 'Added to every order at checkout once a payment method is chosen, on the amount after discounts. 0 turns it off.',
+            'desc' => 'Percentage part of the service fee, on the order amount after discounts.',
             'id' => self::OPTION,
             'type' => 'number',
             'default' => '6.5',
             'custom_attributes' => ['step' => '0.1', 'min' => '0', 'max' => '50'],
+        ];
+        $settings[] = [
+            'title' => 'Service fee base amount',
+            'desc' => 'Fixed part of the service fee, in the store currency (converted for other currencies). Fee = base amount + percentage of the order. Added once a payment method is chosen; both 0 turns it off.',
+            'id' => self::FIXED,
+            'type' => 'number',
+            'default' => '0.50',
+            'custom_attributes' => ['step' => '0.01', 'min' => '0', 'max' => '50'],
         ];
         $settings[] = ['type' => 'sectionend', 'id' => 'omg_service_fee'];
         return $settings;
