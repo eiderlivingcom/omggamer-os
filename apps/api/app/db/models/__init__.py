@@ -35,6 +35,7 @@ from app.db.models.orders import (
     SupplierOrder,
 )
 from app.db.models.pricing import CategoryMappingRule, CurrencyRate, PriceHistory, PricingRule, VariantPrice
+from app.db.models.promotions import Bundle, Deal
 from app.db.models.settings import AiPrompt, AppSetting, IntegrationCredential
 
 __all__ = [
@@ -42,9 +43,11 @@ __all__ = [
     "AiPrompt",
     "AppSetting",
     "AuditLog",
+    "Bundle",
     "CategoryMappingRule",
     "CurrencyRate",
     "DeadLetter",
+    "Deal",
     "DeliveredKey",
     "ImportFailure",
     "ImportJob",

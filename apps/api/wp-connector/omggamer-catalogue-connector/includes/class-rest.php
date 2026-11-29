@@ -34,6 +34,9 @@ class OMG_Connector_REST
         register_rest_route(OMG_CONNECTOR_NS, '/orders/note', [
             'methods' => 'POST', 'callback' => [__CLASS__, 'note'], 'permission_callback' => $auth,
         ]);
+        register_rest_route(OMG_CONNECTOR_NS, '/promotions', [
+            'methods' => 'POST', 'callback' => [__CLASS__, 'promotions'], 'permission_callback' => $auth,
+        ]);
         foreach (['balance', 'wallet', 'gift'] as $what) {
             register_rest_route(OMG_CONNECTOR_NS, '/preorders/' . $what, [
                 'methods' => 'POST', 'callback' => [__CLASS__, 'preorder_' . $what], 'permission_callback' => $auth,
@@ -238,6 +241,15 @@ class OMG_Connector_REST
             OMG_Connector_Auth::unlock($lock);
         }
         return is_wp_error($res) ? $res : rest_ensure_response($res);
+    }
+
+    public static function promotions(WP_REST_Request $request)
+    {
+        $data = self::body($request);
+        if ($data === null) {
+            return new WP_Error('omg_invalid', 'Body must be a JSON object.', ['status' => 400]);
+        }
+        return rest_ensure_response(OMG_Connector_Promotions::save($data));
     }
 
     public static function preorder_balance(WP_REST_Request $request)

@@ -51,6 +51,7 @@ celery_app.conf.update(
         "media-check": {"task": "media.check", "schedule": 600.0},
         "orders-watchdog": {"task": "orders.watchdog", "schedule": 300.0},
         "orders-preorders": {"task": "orders.preorders", "schedule": 600.0},
+        "promotions-tick": {"task": "promotions.tick", "schedule": 300.0},
         "automation-tick": {"task": "automation.tick", "schedule": 300.0},
         # ECB publishes around 16:00 CET on working days.
         "currency-rates": {"task": "pricing.refresh_rates", "schedule": crontab(minute=30, hour=15)},

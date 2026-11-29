@@ -52,6 +52,11 @@ class OMG_Connector_Orders
                 'quantity' => (int) $item->get_quantity(),
                 'line_total' => wc_format_decimal($item->get_total(), 2),
             ];
+            foreach (['deal_id' => '_omg_deal_id', 'bundle_id' => '_omg_bundle_id'] as $k => $meta) {
+                if ((string) $item->get_meta($meta) !== '') {
+                    $items[count($items) - 1][$k] = (string) $item->get_meta($meta);
+                }
+            }
             $pre = class_exists('OMG_Connector_Preorders') ? OMG_Connector_Preorders::payload_for($item) : null;
             if ($pre) {
                 $items[count($items) - 1]['preorder'] = $pre;

@@ -74,6 +74,10 @@ final class OMG_Service_Fee
         }
         // The amount the buyer pays for the order: items after discounts, plus shipping.
         $base = (float) $cart->get_subtotal() - (float) $cart->get_discount_total() + (float) $cart->get_shipping_total();
+        // Daily deal and bundle discounts are fee lines (OMGGamer connector); the fee is on the amount after them.
+        if (class_exists('OMG_Connector_Promotions')) {
+            $base -= OMG_Connector_Promotions::discount_total();
+        }
         if ($base <= 0) {
             return; // nothing to pay (e.g. a 100% coupon): no fee
         }

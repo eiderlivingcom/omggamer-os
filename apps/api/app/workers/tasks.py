@@ -656,6 +656,25 @@ def orders_fulfil(order_id: str) -> str:
     return str(outcome.state)
 
 
+@celery_app.task(base=ReliableTask, name="promotions.tick")  # type: ignore[misc]
+def promotions_tick() -> str:
+    """Daily deal: start/end deals, pick one when none runs, keep the store's deals and bundles in sync."""
+    return asyncio.run(_promotions())
+
+
+async def _promotions() -> str:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.promotions.service import tick
+
+    engine = _session_engine()
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            return str(await tick(db))
+    finally:
+        await engine.dispose()
+
+
 @celery_app.task(base=ReliableTask, name="orders.preorders")  # type: ignore[misc]
 def orders_preorders() -> str:
     """Pre-orders: tell staff when a supplier has stock again; move unpaid deposits to the balance."""

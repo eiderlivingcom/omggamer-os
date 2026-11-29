@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.deps import DB, require
@@ -15,6 +15,8 @@ from app.core.errors import AppError
 from app.core.logging import log
 from app.db.models import (
     AppSetting,
+    Bundle,
+    Deal,
     DeliveredKey,
     Order,
     OrderEvent,
@@ -112,6 +114,7 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
     order = await db.get(Order, order_id)
     assert order is not None
     created = 0
+    bundles_seen: set[str] = set()
     for raw in items[:100]:
         if not isinstance(raw, dict) or not raw.get("item_id"):
             continue
@@ -146,6 +149,7 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
         if new_id is None:
             continue
         created += 1
+        await _count_promotion(db, raw, qty, bundles_seen)
         if is_preorder and isinstance(raw.get("preorder"), dict):
             item = await db.get(OrderItem, new_id)
             assert item is not None
@@ -176,6 +180,20 @@ async def order_webhook(code: str, request: Request, db: DB) -> dict[str, Any]:
     if created and not is_preorder and settings["auto_fulfil"]:
         enqueue(order.id)
     return {"ok": True, "order_id": str(order.id), "items_added": created}
+
+
+async def _count_promotion(db: DB, raw: dict[str, Any], qty: int, bundles_seen: set[str]) -> None:
+    """Deal units and bundle sales, from the deal_id / bundle_id the store puts on order lines."""
+    try:
+        deal = uuid.UUID(str(raw["deal_id"])) if raw.get("deal_id") else None
+        bundle = uuid.UUID(str(raw["bundle_id"])) if raw.get("bundle_id") else None
+    except ValueError:
+        return
+    if deal:
+        await db.execute(update(Deal).where(Deal.id == deal).values(sold=Deal.sold + qty))
+    if bundle and str(bundle) not in bundles_seen:
+        bundles_seen.add(str(bundle))
+        await db.execute(update(Bundle).where(Bundle.id == bundle).values(sold=Bundle.sold + 1))
 
 
 def money_text(amount: Decimal, currency: str) -> str:

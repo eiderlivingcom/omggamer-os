@@ -95,6 +95,16 @@ export const NAV: NavItem[] = [
     ],
   },
   {
+    href: "/promotions",
+    label: "Promotions",
+    icon: "tag",
+    perm: "pricing:read",
+    sections: [
+      { label: "Daily deal", phase: 6 },
+      { label: "Bundles", phase: 6 },
+    ],
+  },
+  {
     href: "/media",
     label: "Media",
     icon: "image",

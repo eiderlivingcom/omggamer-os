@@ -30,6 +30,7 @@ from app.modules.users.router import router as users_router
 from app.orders.preorders import router as preorders_router
 from app.orders.router import router as orders_router
 from app.pricing.router import router as pricing_router
+from app.promotions.router import router as promotions_router
 from app.publishing.home_content import router as home_content_router
 from app.publishing.router import router as publishing_router
 from app.sync.router import router as sync_router
@@ -112,6 +113,7 @@ def create_app() -> FastAPI:
         sync_router,
         orders_router,
         preorders_router,
+        promotions_router,
         analytics_router,
         automation_router,
     ):
