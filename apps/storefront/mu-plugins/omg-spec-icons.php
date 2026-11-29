@@ -5,7 +5,7 @@
  *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
  *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
  *              subscription) and a yellow bolt when delivery is instant. Genre chips follow the dark theme; empty chips are hidden.
- * Version: 1.0.4
+ * Version: 1.0.5
  */
 
 if (!defined('ABSPATH')) {
@@ -65,7 +65,7 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
       }
     }
     var ty = document.getElementById('omg-dg-spec-type');
-    if (ty && !ty.hasAttribute('data-ic')) {
+    if (ty) {
       var t = (ty.querySelector('.omg-dg-spec-v') || ty).textContent.toLowerCase();
       ty.setAttribute('data-ic', /gift/.test(t) ? 'gift' : /account/.test(t) ? 'account' : /top.?up|currency|points|coins|credit|v-?bucks|gems|gold/.test(t) ? 'topup' : /subscription|membership/.test(t) ? 'subscription' : 'key');
     }
@@ -77,6 +77,10 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+  // The page's own script fills some facts in later (e.g. the product type): follow those changes.
+  window.addEventListener('load', run);
+  var specs = document.getElementById('omg-dg-specs');
+  if (specs && window.MutationObserver) { var busy = false; new MutationObserver(function(){ if (busy) return; busy = true; requestAnimationFrame(function(){ run(); busy = false; }); }).observe(specs, {childList: true, subtree: true, characterData: true}); }
 })();
 </script>
     <?php
