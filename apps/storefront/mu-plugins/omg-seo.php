@@ -441,7 +441,31 @@ final class OMG_SEO
     public static function physical(int $product_id): string
     {
         $k = class_exists('OMG_PS') ? (string) OMG_PS::kind($product_id) : (string) get_post_meta($product_id, '_omg_kind', true);
-        return in_array($k, ['hardware', 'accessory'], true) ? $k : '';
+        if (in_array($k, ['hardware', 'accessory'], true)) {
+            return $k;
+        }
+        // Also anything filed under the Hardware or Accessories collections (or their subcategories).
+        static $cats = null;
+        if ($cats === null) {
+            $cats = [];
+            foreach (['hardware' => 'hardware', 'accessories' => 'accessory'] as $slug => $kind) {
+                $t = get_term_by('slug', $slug, 'product_cat');
+                if ($t && !is_wp_error($t)) {
+                    foreach (array_merge([(int) $t->term_id], array_map('intval', (array) get_term_children($t->term_id, 'product_cat'))) as $id) {
+                        $cats[$id] = $kind;
+                    }
+                }
+            }
+        }
+        if ($cats) {
+            $ids = wp_get_post_terms($product_id, 'product_cat', ['fields' => 'ids']);
+            foreach (is_wp_error($ids) ? [] : $ids as $id) {
+                if (isset($cats[(int) $id])) {
+                    return $cats[(int) $id];
+                }
+            }
+        }
+        return '';
     }
 
     /** Rank Math robots ('index' => 'index' | 'noindex', 'follow' => ...). */
