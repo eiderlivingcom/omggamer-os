@@ -5,7 +5,7 @@
  *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
  *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
  *              subscription) and a yellow bolt when delivery is instant. Genre chips follow the dark theme; empty chips are hidden.
- * Version: 1.0.3
+ * Version: 1.0.4
  */
 
 if (!defined('ABSPATH')) {
@@ -28,6 +28,10 @@ add_action('wp_footer', static function (): void {
         'region' => $svg("<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18'/>"),
         'genre' => $svg("<path d='M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z'/><circle cx='7.5' cy='7.5' r='1.5'/>"),
         'subscription' => $svg("<path d='M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5'/>"),
+        'developer' => $svg("<path d='m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14'/>"),
+        'publisher' => $svg("<path d='M4 21V7l8-4 8 4v14M4 21h16M9 21v-5h6v5M9 10h.01M15 10h.01'/>"),
+        'release' => $svg("<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M3 10h18M8 3v4M16 3v4'/>"),
+        'age' => $svg("<path d='M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z'/><path d='m9 12 2 2 4-4'/>"),
         'bolt' => $svg("<path d='M13 2 4 14h7l-1 8 9-12h-7z'/>", '#f5c84c', '#f5c84c'),
         'clock' => $svg("<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>", '#c4b5fd'),
     ];
@@ -42,6 +46,7 @@ html body #omg-dg .omg-dg-spec[data-ic="bolt"]::before{background-color:rgba(245
 <?php foreach ($icons as $k => $u) : ?>html body #omg-dg .omg-dg-spec[data-ic="<?php echo esc_attr($k); ?>"]{--omg-ic:<?php echo $u; // phpcs:ignore -- encoded above ?>}
 <?php endforeach; ?>
 html body #omg-dg .omg-dg-spec.has-pf::before{display:none!important}
+html body #omg-dg .omg-dg-spec:not([data-ic]):not(.has-pf)::before{background-image:none!important}
 html body #omg-dg #omg-dg-specs .omg-dg-spec{grid-template-columns:34px auto minmax(0,1fr)!important;column-gap:16px!important}
 html body #omg-dg #omg-dg-specs .omg-dg-spec .omg-spec-pf{position:static!important;grid-column:1;grid-row:1/span 2;align-self:center;width:34px!important;height:34px!important;min-width:34px!important;border-radius:10px!important;border:0!important;box-shadow:none!important;transform:none!important;margin:0!important}
 html body #omg-dg #omg-dg-specs .omg-dg-spec .omg-spec-pf::before{width:17px!important;height:17px!important}
@@ -64,7 +69,7 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
       var t = (ty.querySelector('.omg-dg-spec-v') || ty).textContent.toLowerCase();
       ty.setAttribute('data-ic', /gift/.test(t) ? 'gift' : /account/.test(t) ? 'account' : /top.?up|currency|points|coins|credit|v-?bucks|gems|gold/.test(t) ? 'topup' : /subscription|membership/.test(t) ? 'subscription' : 'key');
     }
-    ['region', 'genre'].forEach(function(k){ var el = document.getElementById('omg-dg-spec-' + k); if (el && !el.hasAttribute('data-ic')) el.setAttribute('data-ic', k); });
+    ['region', 'genre', 'developer', 'publisher', 'release', 'age'].forEach(function(k){ var el = document.getElementById('omg-dg-spec-' + k); if (el && !el.hasAttribute('data-ic')) el.setAttribute('data-ic', k); });
     document.querySelectorAll('#omg-dg .omg-dg-chip').forEach(function(c){ if (!c.textContent.trim()) c.setAttribute('data-empty', ''); });
     var dl = document.getElementById('omg-dg-spec-delivery');
     if (dl && !dl.hasAttribute('data-ic')) {
@@ -75,4 +80,4 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
 })();
 </script>
     <?php
-}, 92);
+}, 1);
