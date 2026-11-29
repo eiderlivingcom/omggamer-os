@@ -4,8 +4,8 @@
  * Description: The Platform / Type / Delivery facts on product pages get meaningful icons instead of the same grey
  *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
  *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
- *              subscription) and a yellow bolt when delivery is instant.
- * Version: 1.0.0
+ *              subscription) and a yellow bolt when delivery is instant. Genre chips follow the dark theme; empty chips are hidden.
+ * Version: 1.0.1
  */
 
 if (!defined('ABSPATH')) {
@@ -32,6 +32,9 @@ add_action('wp_footer', static function (): void {
     ?>
 <style id="omg-spec-icons">
 html body #omg-dg .omg-dg-spec::before{background-color:#241a3d!important}
+html body #omg-dg .omg-dg-chip{background:#211a36!important;border:1px solid #3b3256!important;color:#d8d2ee!important}
+html body #omg-dg .omg-dg-chip span{color:#d8d2ee!important}
+html body #omg-dg .omg-dg-chip[data-empty]{display:none!important}
 html body #omg-dg .omg-dg-spec[data-ic]::before{background-color:#241a3d!important;background-image:var(--omg-ic)!important;background-size:18px!important}
 html body #omg-dg .omg-dg-spec[data-ic="bolt"]::before{background-color:rgba(245,200,76,.16)!important;box-shadow:inset 0 0 0 1px rgba(245,200,76,.35)}
 <?php foreach ($icons as $k => $u) : ?>html body #omg-dg .omg-dg-spec[data-ic="<?php echo esc_attr($k); ?>"]{--omg-ic:<?php echo $u; // phpcs:ignore -- encoded above ?>}
@@ -58,6 +61,7 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
       var t = (ty.querySelector('.omg-dg-spec-v') || ty).textContent.toLowerCase();
       ty.setAttribute('data-ic', /gift/.test(t) ? 'gift' : /account/.test(t) ? 'account' : /top.?up|currency|points|coins|credit/.test(t) ? 'topup' : /subscription|membership/.test(t) ? 'subscription' : 'key');
     }
+    document.querySelectorAll('#omg-dg .omg-dg-chip').forEach(function(c){ if (!c.textContent.trim()) c.setAttribute('data-empty', ''); });
     var dl = document.getElementById('omg-dg-spec-delivery');
     if (dl && !dl.hasAttribute('data-ic')) {
       dl.setAttribute('data-ic', /instant/i.test((dl.querySelector('.omg-dg-spec-v') || dl).textContent) ? 'bolt' : 'clock');

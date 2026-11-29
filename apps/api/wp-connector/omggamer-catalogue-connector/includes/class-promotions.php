@@ -494,8 +494,8 @@ html body #omg-dg-main>.omg-bundle{order:4!important}.omg-bundle{display:grid;gr
     box.querySelector('.omg-bundle-price s').textContent = off > 0 ? money(sum) : ''; box.querySelector('.omg-bundle-price em').textContent = off > 0 ? '-' + Math.round(off / sum * 100) + '%' : '';
     box.querySelector('.omg-bundle-price strong').textContent = money(price); box.querySelector('.omg-bundle-n').textContent = on.length; box.querySelector('.omg-bundle-buy').disabled = on.length < 1; }
   function place(){ if (document.querySelector('.omg-bundle')) return; var tpl = document.getElementById('omg-bundle-tpl'); if (!tpl) return;
-    var after = document.getElementById('omg-dg-offers') || document.getElementById('omg-dg-ed') || document.getElementById('omg-dg-hero'); var slot = document.getElementById('omg-dg-tabs-slot');
-    if (after && after.parentNode) { after.parentNode.insertBefore(tpl.content.cloneNode(true), after.nextSibling); } else if (slot) { slot.parentNode.insertBefore(tpl.content.cloneNode(true), slot); } else { return; }
+    var before = document.getElementById('omg-dg-offers'), hero = document.getElementById('omg-dg-hero'), slot = document.getElementById('omg-dg-tabs-slot');
+    if (before && before.parentNode) { before.parentNode.insertBefore(tpl.content.cloneNode(true), before); } else if (hero && hero.parentNode) { hero.parentNode.insertBefore(tpl.content.cloneNode(true), hero.nextSibling); } else if (slot) { slot.parentNode.insertBefore(tpl.content.cloneNode(true), slot); } else { return; }
     var box = document.querySelector('.omg-bundle'); upd(box);
     box.addEventListener('change', function(){ upd(box); });
     box.querySelector('.omg-bundle-buy').addEventListener('click', function(){ var b = this; b.disabled = true;
