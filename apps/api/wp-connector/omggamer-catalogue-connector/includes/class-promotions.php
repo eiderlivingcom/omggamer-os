@@ -229,13 +229,18 @@ class OMG_Connector_Promotions
         $dp = wc_get_price_decimals();
         $deal_done = false;
         $groups = [];
+        // The deal is an add-on: its price applies only next to at least one other item.
+        $others = 0;
+        foreach ($cart->get_cart() as $line) {
+            $others += empty($line['omg_deal']) ? 1 : 0;
+        }
         foreach ($cart->get_cart() as $line) {
             $p = $line['data'] ?? null;
             if (!$p instanceof WC_Product) {
                 continue;
             }
             $unit = (float) $p->get_price();
-            if (!empty($line['omg_deal']) && !$deal_done) {
+            if (!empty($line['omg_deal']) && !$deal_done && $others > 0) {
                 $d = self::find_deal($line['omg_deal']);
                 if ($d && (int) $d['wc_id'] === (int) ($line['variation_id'] ?: $line['product_id'])) {
                     $target = max(self::here($d['price']), self::here(self::floor_of($p, $d['floor'] ?? null)));
@@ -363,7 +368,7 @@ class OMG_Connector_Promotions
     <img src="<?php echo esc_url($c['img']); ?>" alt="" loading="lazy" width="120" height="150">
     <div class="omg-deal-info"><?php if ($c['type']) { echo '<span class="omg-deal-tag">' . esc_html($c['type']) . '</span>'; } ?>
       <a class="omg-deal-name" href="<?php echo esc_url($c['url']); ?>"><?php echo esc_html($c['name']); ?></a>
-      <a class="omg-deal-more" href="<?php echo esc_url($c['url']); ?>"><?php esc_html_e('See details', 'omggamer-connector'); ?></a></div>
+      <a class="omg-deal-more" href="<?php echo esc_url($c['url']); ?>"><?php esc_html_e('See details', 'omggamer-connector'); ?></a><small class="omg-deal-rule"><?php esc_html_e('Deal price with any other item in your cart. One per order.', 'omggamer-connector'); ?></small></div>
     <div class="omg-deal-buy">
       <?php if (!empty($d['show_counts']) && $qty) : ?><div class="omg-deal-stock"><span style="--w:<?php echo (int) max(4, $soldpct); ?>%"></span><p><b><?php echo (int) $soldpct; ?>% <?php esc_html_e('sold', 'omggamer-connector'); ?></b><b><?php echo esc_html(sprintf(_n('%d left', '%d left', $left, 'omggamer-connector'), $left)); ?></b></p></div><?php endif; ?>
       <div class="omg-deal-price"><s><?php echo wp_kses_post(wc_price($c['price'])); ?></s><em>-<?php echo (int) $pct; ?>%</em><strong><?php echo wp_kses_post(wc_price($price)); ?></strong></div>
@@ -379,7 +384,7 @@ class OMG_Connector_Promotions
 .omg-deal-body{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:16px;margin-top:14px;align-items:center}.omg-deal-body img{width:96px;height:120px;object-fit:cover;border-radius:12px}
 .omg-deal-tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#3a2a17;color:#f2b46a;margin-bottom:6px}
 .omg-deal-name{display:block;font-weight:700;font-size:17px;color:#fff!important;text-decoration:none}.omg-deal-more{display:inline-block;margin-top:10px;font-size:13px;color:#b9b3cf!important;border:1px solid #3b3256;border-radius:10px;padding:6px 12px;text-decoration:none}
-.omg-deal-buy{display:flex;flex-direction:column;align-items:flex-end;gap:10px;min-width:210px}.omg-deal-stock{width:100%}.omg-deal-stock span{display:block;height:6px;border-radius:6px;background:linear-gradient(90deg,#f5c84c var(--w),#2a2540 var(--w))}.omg-deal-stock p{display:flex;justify-content:space-between;margin:6px 0 0;font-size:12px;color:#d9c27a}
+.omg-deal-rule{display:block;margin-top:8px;font-size:12px;color:#8f88a8}.omg-deal-buy{display:flex;flex-direction:column;align-items:flex-end;gap:10px;min-width:210px}.omg-deal-stock{width:100%}.omg-deal-stock span{display:block;height:6px;border-radius:6px;background:linear-gradient(90deg,#f5c84c var(--w),#2a2540 var(--w))}.omg-deal-stock p{display:flex;justify-content:space-between;margin:6px 0 0;font-size:12px;color:#d9c27a}
 .omg-deal-price{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;justify-content:flex-end}.omg-deal-price s{color:#8f88a8;font-size:13px}.omg-deal-price em{font-style:normal;font-size:12px;font-weight:700;background:#1f6b3a;color:#bff0cf;border-radius:8px;padding:2px 7px}.omg-deal-price strong{font-size:24px;color:#fff;width:100%;text-align:right}
 .omg-deal-add{background:#7c3aed;color:#fff;border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;min-height:44px}.omg-deal-add[disabled]{background:#2a2540;color:#b9b3cf;cursor:default}
 @media (max-width:640px){.omg-deal-body{grid-template-columns:72px minmax(0,1fr)}.omg-deal-body img{width:72px;height:90px}.omg-deal-buy{grid-column:1/-1;align-items:stretch;min-width:0}.omg-deal-price{justify-content:space-between}.omg-deal-price strong{width:auto}.omg-deal-timer{margin-left:0}}
@@ -396,7 +401,7 @@ class OMG_Connector_Promotions
     main.insertBefore(tpl.content.cloneNode(true), main.firstChild); var box = main.querySelector('.omg-deal'); tick(box);
     box.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('.omg-deal-add'); if (!b || b.disabled) return; b.disabled = true; b.textContent = 'Adding…';
       var f = new FormData(); f.append('action', 'omg_deal_add'); f.append('nonce', nonce); f.append('deal', b.getAttribute('data-deal'));
-      fetch(ajax, {method: 'POST', body: f, credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(j){ if (j && j.ok) { location.reload(); } else { b.textContent = (j && j.message) || 'Not available'; } }).catch(function(){ b.disabled = false; b.textContent = 'Add to cart'; }); }); }
+      fetch(ajax, {method: 'POST', body: f, credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(j){ if (j && j.ok) { location.href = location.pathname; } else { b.textContent = (j && j.message) || 'Not available'; } }).catch(function(){ b.disabled = false; b.textContent = 'Add to cart'; }); }); }
   function start(){ place(); if (window.MutationObserver) { var mo = new MutationObserver(place); mo.observe(document.body, {childList: true, subtree: true}); setTimeout(function(){ mo.disconnect(); }, 15000); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
