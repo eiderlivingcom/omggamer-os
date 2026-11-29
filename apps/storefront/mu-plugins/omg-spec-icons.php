@@ -5,7 +5,7 @@
  *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
  *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
  *              subscription) and a yellow bolt when delivery is instant. Genre chips follow the dark theme; empty chips are hidden.
- * Version: 1.0.2
+ * Version: 1.0.3
  */
 
 if (!defined('ABSPATH')) {
@@ -33,18 +33,19 @@ add_action('wp_footer', static function (): void {
     ];
     ?>
 <style id="omg-spec-icons">
-html body #omg-dg .omg-dg-spec::before{background-color:#241a3d!important;width:44px!important;height:44px!important;min-width:44px!important;border-radius:12px!important;background-size:22px!important;background-position:center!important;background-repeat:no-repeat!important}
+html body #omg-dg .omg-dg-spec::before{background-color:#241a3d!important;width:34px!important;height:34px!important;min-width:34px!important;border-radius:10px!important;background-size:17px!important;background-position:center!important;background-repeat:no-repeat!important}
 html body #omg-dg .omg-dg-chip{background:#211a36!important;border:1px solid #3b3256!important;color:#d8d2ee!important}
 html body #omg-dg .omg-dg-chip span{color:#d8d2ee!important}
 html body #omg-dg .omg-dg-chip[data-empty]{display:none!important}
-html body #omg-dg .omg-dg-spec[data-ic]::before{background-color:#241a3d!important;background-image:var(--omg-ic)!important;background-size:22px!important}
+html body #omg-dg .omg-dg-spec[data-ic]::before{background-color:#241a3d!important;background-image:var(--omg-ic)!important;background-size:17px!important}
 html body #omg-dg .omg-dg-spec[data-ic="bolt"]::before{background-color:rgba(245,200,76,.16)!important;box-shadow:inset 0 0 0 1px rgba(245,200,76,.35)}
 <?php foreach ($icons as $k => $u) : ?>html body #omg-dg .omg-dg-spec[data-ic="<?php echo esc_attr($k); ?>"]{--omg-ic:<?php echo $u; // phpcs:ignore -- encoded above ?>}
 <?php endforeach; ?>
 html body #omg-dg .omg-dg-spec.has-pf::before{display:none!important}
-html body #omg-dg #omg-dg-specs .omg-dg-spec .omg-spec-pf{position:static!important;grid-column:1;grid-row:1/span 2;align-self:center;width:44px!important;height:44px!important;min-width:44px!important;border-radius:12px!important;border:0!important;box-shadow:none!important;transform:none!important;margin:0!important}
-html body #omg-dg #omg-dg-specs .omg-dg-spec .omg-spec-pf::before{width:22px!important;height:22px!important}
-html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="epic-games"],html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="rockstar-games"]{background-size:24px!important;background-position:center!important;background-repeat:no-repeat!important}
+html body #omg-dg #omg-dg-specs .omg-dg-spec{grid-template-columns:34px auto minmax(0,1fr)!important;column-gap:16px!important}
+html body #omg-dg #omg-dg-specs .omg-dg-spec .omg-spec-pf{position:static!important;grid-column:1;grid-row:1/span 2;align-self:center;width:34px!important;height:34px!important;min-width:34px!important;border-radius:10px!important;border:0!important;box-shadow:none!important;transform:none!important;margin:0!important}
+html body #omg-dg #omg-dg-specs .omg-dg-spec .omg-spec-pf::before{width:17px!important;height:17px!important}
+html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="epic-games"],html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="rockstar-games"]{background-size:19px!important;background-position:center!important;background-repeat:no-repeat!important}
 </style>
 <script id="omg-spec-icons-js">
 (function(){
