@@ -4,7 +4,7 @@
  *
  * OMGGamer OS sends live/scheduled deals and active bundles to POST /promotions; they are kept in one option.
  * Prices from OS are in the store's base currency and are converted for the shopper's market like every
- * other price. Discounts are cart fee lines ("Today's deal", "Bundle: …"), never below an item's floor
+ * other price. Discounts are cart fee lines ("Deal of the day", "Bundle: …"), never below an item's floor
  * price (supplier cost + minimum profit). The deal is limited to one unit per order and to the deal's
  * quantity; bundles give the full discount when every item is in the cart and the partial one for 2+.
  */
@@ -246,7 +246,7 @@ class OMG_Connector_Promotions
                     $target = max(self::here($d['price']), self::here(self::floor_of($p, $d['floor'] ?? null)));
                     $off = round($unit - $target, $dp);
                     if ($off > 0) {
-                        $cart->add_fee(__("Today's deal", 'omggamer-connector'), -$off, false);
+                        $cart->add_fee(__('Deal of the day', 'omggamer-connector'), -$off, false);
                         self::$discount += $off;
                         $deal_done = true; // one deal unit per order
                     }
@@ -333,6 +333,8 @@ class OMG_Connector_Promotions
             'img' => $img ?: wc_placeholder_img_src(),
             'type' => (string) get_post_meta($parent ? $parent->get_id() : $p->get_id(), '_omg_listing_type', true),
             'price' => (float) wc_get_price_to_display($p),
+            'rating' => $parent ? round((float) $parent->get_average_rating(), 1) : 0,
+            'reviews' => $parent ? (int) $parent->get_review_count() : 0,
         ];
     }
 
@@ -360,34 +362,56 @@ class OMG_Connector_Promotions
         $left = $qty ? max(0, $qty - (int) $d['sold']) : 0;
         $soldpct = $qty ? (int) round(100 * (int) $d['sold'] / $qty) : 0;
         ?>
-<template id="omg-deal-tpl"><section class="omg-deal" aria-label="<?php esc_attr_e("Today's deal", 'omggamer-connector'); ?>">
-  <div class="omg-deal-head"><span class="omg-deal-bolt" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="#f5c84c"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
-    <div><p><?php esc_html_e('Hi Gamer!', 'omggamer-connector'); ?></p><h3><?php esc_html_e("Grab today's limited deal", 'omggamer-connector'); ?></h3></div>
-    <div class="omg-deal-timer" data-end="<?php echo esc_attr((string) strtotime((string) $d['ends_at'])); ?>" aria-label="<?php esc_attr_e('Time left', 'omggamer-connector'); ?>"><b data-u="h">00</b><i>:</i><b data-u="m">00</b><i>:</i><b data-u="s">00</b><small><?php esc_html_e('Hrs.', 'omggamer-connector'); ?></small><small><?php esc_html_e('Min.', 'omggamer-connector'); ?></small><small><?php esc_html_e('Sec.', 'omggamer-connector'); ?></small></div></div>
-  <div class="omg-deal-body">
-    <img src="<?php echo esc_url($c['img']); ?>" alt="" loading="lazy" width="120" height="150">
-    <div class="omg-deal-info"><?php if ($c['type']) { echo '<span class="omg-deal-tag">' . esc_html($c['type']) . '</span>'; } ?>
+<template id="omg-deal-tpl"><section class="omg-deal" aria-label="<?php esc_attr_e('Deal of the day', 'omggamer-connector'); ?>">
+  <div class="omg-deal-top">
+    <div class="omg-deal-hello"><span class="omg-deal-bolt" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><defs><linearGradient id="omgdb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd25e"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><path fill="url(#omgdb)" d="M13.5 2 4.5 13.5h6.5L9.5 22l10-12.5h-6.6z"/></svg></span>
+      <div><p><?php esc_html_e('Hi Gamer!', 'omggamer-connector'); ?></p><h3><?php echo esc_html__('Grab today', 'omggamer-connector') . '&rsquo;' . esc_html__('s limited deal', 'omggamer-connector'); ?></h3></div></div>
+    <div class="omg-deal-clock" aria-label="<?php esc_attr_e('Time left', 'omggamer-connector'); ?>"><svg class="omg-deal-watch" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#f5c84c" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="14" r="7.5"/><path d="M12 14V10.5M9.5 2.5h5M12 2.5v4M18.5 6.5l1.5-1.5"/></svg>
+      <div class="omg-deal-timer" data-end="<?php echo esc_attr((string) strtotime((string) $d['ends_at'])); ?>"><b data-u="h">00</b><i>:</i><b data-u="m">00</b><i>:</i><b data-u="s">00</b><small><?php esc_html_e('Hrs.', 'omggamer-connector'); ?></small><small><?php esc_html_e('Min.', 'omggamer-connector'); ?></small><small><?php esc_html_e('Sec.', 'omggamer-connector'); ?></small></div></div>
+  </div>
+  <div class="omg-deal-card">
+    <a class="omg-deal-img" href="<?php echo esc_url($c['url']); ?>" tabindex="-1" aria-hidden="true"><img src="<?php echo esc_url($c['img']); ?>" alt="" loading="lazy" width="160" height="200"></a>
+    <div class="omg-deal-mid">
+      <div class="omg-deal-meta"><?php if ($c['type']) : ?><span class="omg-deal-tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14.5 2a7.5 7.5 0 0 0-7.1 9.9L2 17.3V22h4.7v-2.4h2.4v-2.4h2.4l1.1-1.1A7.5 7.5 0 1 0 14.5 2zm2.2 6.6a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2z"/></svg><?php echo esc_html($c['type']); ?></span><?php endif; ?>
+        <?php if ($c['reviews'] > 0) : ?><span class="omg-deal-stars" style="--r:<?php echo esc_attr((string) round($c['rating'] / 5 * 100)); ?>%" aria-label="<?php echo esc_attr(sprintf(__('Rated %s out of 5', 'omggamer-connector'), $c['rating'])); ?>"></span><a class="omg-deal-reviews" href="<?php echo esc_url($c['url']); ?>#reviews"><?php echo esc_html(sprintf(_n('%d review', '%d reviews', $c['reviews'], 'omggamer-connector'), $c['reviews'])); ?></a><?php endif; ?></div>
       <a class="omg-deal-name" href="<?php echo esc_url($c['url']); ?>"><?php echo esc_html($c['name']); ?></a>
-      <a class="omg-deal-more" href="<?php echo esc_url($c['url']); ?>"><?php esc_html_e('See details', 'omggamer-connector'); ?></a><small class="omg-deal-rule"><?php esc_html_e('Deal price with any other item in your cart. One per order.', 'omggamer-connector'); ?></small></div>
-    <div class="omg-deal-buy">
-      <?php if (!empty($d['show_counts']) && $qty) : ?><div class="omg-deal-stock"><span style="--w:<?php echo (int) max(4, $soldpct); ?>%"></span><p><b><?php echo (int) $soldpct; ?>% <?php esc_html_e('sold', 'omggamer-connector'); ?></b><b><?php echo esc_html(sprintf(_n('%d left', '%d left', $left, 'omggamer-connector'), $left)); ?></b></p></div><?php endif; ?>
-      <div class="omg-deal-price"><s><?php echo wp_kses_post(wc_price($c['price'])); ?></s><em>-<?php echo (int) $pct; ?>%</em><strong><?php echo wp_kses_post(wc_price($price)); ?></strong></div>
-      <button type="button" class="omg-deal-add" data-deal="<?php echo esc_attr($d['id']); ?>" <?php disabled($in_cart); ?>><?php echo $in_cart ? esc_html__('In your cart', 'omggamer-connector') : esc_html__('Add to cart', 'omggamer-connector'); ?></button>
+      <a class="omg-deal-more" href="<?php echo esc_url($c['url']); ?>"><?php esc_html_e('See details', 'omggamer-connector'); ?></a>
+    </div>
+    <div class="omg-deal-right">
+      <?php if (!empty($d['show_counts']) && $qty) : ?><div class="omg-deal-stock"><span class="omg-deal-bar"><span style="width:<?php echo (int) max(4, $soldpct); ?>%"></span></span><p><b><?php echo (int) $soldpct; ?>% <?php esc_html_e('sold', 'omggamer-connector'); ?></b><b><?php echo esc_html(sprintf(_n('%d only left', '%d only left', $left, 'omggamer-connector'), $left)); ?></b></p></div><?php endif; ?>
+      <div class="omg-deal-buy">
+        <div class="omg-deal-price"><div><s><?php echo wp_kses_post(wc_price($c['price'])); ?></s><em>-<?php echo (int) $pct; ?>%</em></div><strong><?php echo wp_kses_post(wc_price($price)); ?></strong><small><?php esc_html_e('With any other item, one per order', 'omggamer-connector'); ?></small></div>
+        <button type="button" class="omg-deal-add" data-deal="<?php echo esc_attr($d['id']); ?>" <?php disabled($in_cart); ?>><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg><span><?php echo $in_cart ? esc_html__('In your cart', 'omggamer-connector') : esc_html__('Add to cart', 'omggamer-connector'); ?></span></button>
+      </div>
     </div>
   </div>
 </section></template>
 <style id="omg-deal-css">
-.omg-deal{background:#171424;border:1px solid #3b3256;border-radius:20px;padding:18px 20px;margin:0 0 18px;color:#f2f0fa}
-.omg-deal-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.omg-deal-head p{margin:0;font-size:14px;color:#b9b3cf}.omg-deal-head h3{margin:2px 0 0;font-size:20px;font-weight:700;color:#fff}
-.omg-deal-bolt{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:#231d36}
-.omg-deal-timer{margin-left:auto;display:grid;grid-template-columns:repeat(5,auto);column-gap:6px;align-items:center;text-align:center}.omg-deal-timer b{font-size:24px;font-variant-numeric:tabular-nums;color:#fff}.omg-deal-timer i{font-style:normal;color:#7b7396}.omg-deal-timer small{font-size:11px;color:#8f88a8;grid-row:2}.omg-deal-timer small:nth-of-type(1){grid-column:1}.omg-deal-timer small:nth-of-type(2){grid-column:3}.omg-deal-timer small:nth-of-type(3){grid-column:5}
-.omg-deal-body{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:16px;margin-top:14px;align-items:center}.omg-deal-body img{width:96px;height:120px;object-fit:cover;border-radius:12px}
-.omg-deal-tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#3a2a17;color:#f2b46a;margin-bottom:6px}
-.omg-deal-name{display:block;font-weight:700;font-size:17px;color:#fff!important;text-decoration:none}.omg-deal-more{display:inline-block;margin-top:10px;font-size:13px;color:#b9b3cf!important;border:1px solid #3b3256;border-radius:10px;padding:6px 12px;text-decoration:none}
-.omg-deal-rule{display:block;margin-top:8px;font-size:12px;color:#8f88a8}.omg-deal-buy{display:flex;flex-direction:column;align-items:flex-end;gap:10px;min-width:210px}.omg-deal-stock{width:100%}.omg-deal-stock span{display:block;height:6px;border-radius:6px;background:linear-gradient(90deg,#f5c84c var(--w),#2a2540 var(--w))}.omg-deal-stock p{display:flex;justify-content:space-between;margin:6px 0 0;font-size:12px;color:#d9c27a}
-.omg-deal-price{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;justify-content:flex-end}.omg-deal-price s{color:#8f88a8;font-size:13px}.omg-deal-price em{font-style:normal;font-size:12px;font-weight:700;background:#1f6b3a;color:#bff0cf;border-radius:8px;padding:2px 7px}.omg-deal-price strong{font-size:24px;color:#fff;width:100%;text-align:right}
-.omg-deal-add{background:#7c3aed;color:#fff;border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;min-height:44px}.omg-deal-add[disabled]{background:#2a2540;color:#b9b3cf;cursor:default}
-@media (max-width:640px){.omg-deal-body{grid-template-columns:72px minmax(0,1fr)}.omg-deal-body img{width:72px;height:90px}.omg-deal-buy{grid-column:1/-1;align-items:stretch;min-width:0}.omg-deal-price{justify-content:space-between}.omg-deal-price strong{width:auto}.omg-deal-timer{margin-left:0}}
+.omg-deal{--bg:#0b0a12;--card:#171424;--line:#2a2540;position:relative;margin:0 0 18px;padding:0 14px 14px;border-radius:26px;background:linear-gradient(135deg,#2a1d4d 0%,#1d1636 45%,#2b1a3a 100%);color:#f2f0fa;font-family:inherit}
+.omg-deal-top{display:flex;align-items:stretch;justify-content:space-between;gap:12px}
+.omg-deal-hello{display:flex;align-items:center;gap:16px;padding:18px 6px 16px}.omg-deal-bolt{display:grid;place-items:center;width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.07);flex:none}
+.omg-deal-hello p{margin:0;font-size:15px;color:#cfc8e6}.omg-deal-hello h3{margin:2px 0 0;font-size:24px;line-height:1.15;font-weight:800;color:#fff;letter-spacing:-.01em}
+.omg-deal-clock{position:relative;display:flex;align-items:center;gap:12px;margin-right:-14px;padding:12px 22px 14px 22px;background:var(--bg);border-radius:0 26px 0 26px}
+.omg-deal-clock::before{content:"";position:absolute;left:-26px;top:0;width:26px;height:26px;background:radial-gradient(circle at 0 100%,transparent 25px,var(--bg) 26px)}
+.omg-deal-timer{display:grid;grid-template-columns:repeat(5,auto);column-gap:10px;align-items:center;text-align:center}.omg-deal-timer b{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;color:#fff;line-height:1}.omg-deal-timer i{font-style:normal;font-size:22px;color:#6f6790}.omg-deal-timer small{font-size:12px;color:#9c94b8;grid-row:2;margin-top:4px}.omg-deal-timer small:nth-of-type(1){grid-column:1}.omg-deal-timer small:nth-of-type(2){grid-column:3}.omg-deal-timer small:nth-of-type(3){grid-column:5}
+.omg-deal-card{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr) minmax(220px,auto);gap:18px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px;margin-top:0}
+.omg-deal-img img{display:block;width:150px;height:186px;object-fit:cover;border-radius:14px}
+.omg-deal-mid{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:8px 0;min-width:0}
+.omg-deal-meta{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.omg-deal-tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:6px 14px;border-radius:999px;background:linear-gradient(100deg,#7c3aed,#c026d3);color:#fff}
+.omg-deal-stars{width:100px;height:18px;background:linear-gradient(90deg,#f5c84c var(--r),#3b3456 var(--r));-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 18'%3E%3Cg%3E%3Cpath id='s' d='M9 1l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L9 13.4 4 16.2l1.2-5.6L1 6.8l5.6-.6z'/%3E%3Cuse href='%23s' x='20'/%3E%3Cuse href='%23s' x='40'/%3E%3Cuse href='%23s' x='60'/%3E%3Cuse href='%23s' x='80'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 18'%3E%3Cg%3E%3Cpath id='s' d='M9 1l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L9 13.4 4 16.2l1.2-5.6L1 6.8l5.6-.6z'/%3E%3Cuse href='%23s' x='20'/%3E%3Cuse href='%23s' x='40'/%3E%3Cuse href='%23s' x='60'/%3E%3Cuse href='%23s' x='80'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+.omg-deal-reviews{font-size:14px;color:#cfc8e6!important;text-decoration:underline}
+.omg-deal-name{font-size:20px;font-weight:700;line-height:1.3;color:#fff!important;text-decoration:none}.omg-deal-name:hover{color:#d8b4fe!important}
+.omg-deal-more{margin-top:auto;font-size:15px;font-weight:600;color:#e9e5f7!important;border:1px solid #3b3456;border-radius:12px;padding:10px 18px;text-decoration:none}.omg-deal-more:hover{border-color:#7c3aed}
+.omg-deal-right{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:14px}
+.omg-deal-stock{align-self:stretch;margin:-12px -12px 0 0;padding:14px 18px 12px;border-radius:0 20px 0 20px;background:linear-gradient(135deg,rgba(245,200,76,.22),rgba(245,158,11,.14));border-left:1px solid rgba(245,200,76,.25);border-bottom:1px solid rgba(245,200,76,.25)}
+.omg-deal-bar{display:block;height:10px;border-radius:10px;background:rgba(255,255,255,.12);overflow:hidden}.omg-deal-bar span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#a16207,#f5c84c)}
+.omg-deal-stock p{display:flex;justify-content:space-between;gap:16px;margin:8px 0 0;font-size:15px}.omg-deal-stock b{font-weight:600;color:#f5d27a}
+.omg-deal-buy{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;justify-content:flex-end}
+.omg-deal-price{display:flex;flex-direction:column;align-items:flex-end;gap:2px}.omg-deal-price div{display:flex;align-items:center;gap:8px}.omg-deal-price s{color:#8f88a8;font-size:15px}.omg-deal-price em{font-style:normal;font-size:14px;font-weight:700;background:#22c55e;color:#06290f;border-radius:999px;padding:2px 9px}
+.omg-deal-price strong{font-size:32px;font-weight:800;color:#fff;line-height:1.1}.omg-deal-price small{font-size:11px;color:#8f88a8}
+.omg-deal-add{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px;border:0;border-radius:14px;background:linear-gradient(100deg,#7c3aed,#c026d3 55%,#e0115f);color:#fff;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit}.omg-deal-add:hover{filter:brightness(1.08)}.omg-deal-add:focus-visible{outline:2px solid #fff;outline-offset:2px}.omg-deal-add[disabled]{background:#2a2540;color:#b9b3cf;cursor:default;filter:none}
+@media (max-width:900px){.omg-deal-card{grid-template-columns:110px minmax(0,1fr)}.omg-deal-img img{width:110px;height:138px}.omg-deal-right{grid-column:1/-1;align-items:stretch}.omg-deal-stock{margin:0;border-radius:14px;border:1px solid rgba(245,200,76,.25)}.omg-deal-buy{justify-content:space-between}.omg-deal-price{align-items:flex-start}}
+@media (max-width:560px){.omg-deal{padding:0 10px 10px}.omg-deal-top{flex-direction:column;gap:0}.omg-deal-hello h3{font-size:20px}.omg-deal-bolt{width:46px;height:46px}.omg-deal-clock{margin:0 0 10px;border-radius:16px;justify-content:center}.omg-deal-clock::before{display:none}.omg-deal-timer b{font-size:24px}.omg-deal-card{grid-template-columns:84px minmax(0,1fr);gap:12px}.omg-deal-img img{width:84px;height:106px}.omg-deal-name{font-size:16px}.omg-deal-add{flex:1;justify-content:center}}
 </style>
 <script id="omg-deal-js">
 (function(){
@@ -399,9 +423,9 @@ class OMG_Connector_Promotions
     upd(); setInterval(upd, 1000); }
   function place(){ var main = document.querySelector('.wc-block-cart__main'); if (!main || main.querySelector('.omg-deal')) return; var tpl = document.getElementById('omg-deal-tpl'); if (!tpl) return;
     main.insertBefore(tpl.content.cloneNode(true), main.firstChild); var box = main.querySelector('.omg-deal'); tick(box);
-    box.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('.omg-deal-add'); if (!b || b.disabled) return; b.disabled = true; b.textContent = 'Adding…';
+    box.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('.omg-deal-add'); if (!b || b.disabled) return; b.disabled = true; var lbl = b.querySelector('span') || b; lbl.textContent = 'Adding…';
       var f = new FormData(); f.append('action', 'omg_deal_add'); f.append('nonce', nonce); f.append('deal', b.getAttribute('data-deal'));
-      fetch(ajax, {method: 'POST', body: f, credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(j){ if (j && j.ok) { location.href = location.pathname; } else { b.textContent = (j && j.message) || 'Not available'; } }).catch(function(){ b.disabled = false; b.textContent = 'Add to cart'; }); }); }
+      fetch(ajax, {method: 'POST', body: f, credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(j){ if (j && j.ok) { location.href = location.pathname; } else { lbl.textContent = (j && j.message) || 'Not available'; } }).catch(function(){ b.disabled = false; lbl.textContent = 'Add to cart'; }); }); }
   function start(){ place(); if (window.MutationObserver) { var mo = new MutationObserver(place); mo.observe(document.body, {childList: true, subtree: true}); setTimeout(function(){ mo.disconnect(); }, 15000); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
@@ -469,8 +493,10 @@ class OMG_Connector_Promotions
     box.querySelector('.omg-bundle-note').textContent = on.length + ' of ' + boxes.length + ' selected.' + (on.length < boxes.length && full > part ? ' Select all for the biggest discount.' : '');
     box.querySelector('.omg-bundle-price s').textContent = off > 0 ? money(sum) : ''; box.querySelector('.omg-bundle-price em').textContent = off > 0 ? '-' + Math.round(off / sum * 100) + '%' : '';
     box.querySelector('.omg-bundle-price strong').textContent = money(price); box.querySelector('.omg-bundle-n').textContent = on.length; box.querySelector('.omg-bundle-buy').disabled = on.length < 1; }
-  function place(){ var slot = document.getElementById('omg-dg-tabs-slot'); if (!slot || document.querySelector('.omg-bundle')) return; var tpl = document.getElementById('omg-bundle-tpl'); if (!tpl) return;
-    slot.parentNode.insertBefore(tpl.content.cloneNode(true), slot); var box = document.querySelector('.omg-bundle'); upd(box);
+  function place(){ if (document.querySelector('.omg-bundle')) return; var tpl = document.getElementById('omg-bundle-tpl'); if (!tpl) return;
+    var after = document.getElementById('omg-dg-offers') || document.getElementById('omg-dg-ed') || document.getElementById('omg-dg-hero'); var slot = document.getElementById('omg-dg-tabs-slot');
+    if (after && after.parentNode) { after.parentNode.insertBefore(tpl.content.cloneNode(true), after.nextSibling); } else if (slot) { slot.parentNode.insertBefore(tpl.content.cloneNode(true), slot); } else { return; }
+    var box = document.querySelector('.omg-bundle'); upd(box);
     box.addEventListener('change', function(){ upd(box); });
     box.querySelector('.omg-bundle-buy').addEventListener('click', function(){ var b = this; b.disabled = true;
       var f = new FormData(); f.append('action', 'omg_bundle_add'); f.append('nonce', nonce); f.append('bundle', b.getAttribute('data-bundle'));
