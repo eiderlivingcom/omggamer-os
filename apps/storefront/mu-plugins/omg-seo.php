@@ -23,6 +23,7 @@ final class OMG_SEO
         'pa_region' => 'Region',
         'pa_developers' => 'Developer',
         'pa_publishers' => 'Publisher',
+        'pa_languages' => 'Language',
     ];
     private const FIELDS = [
         'omg_seo_title' => 'SEO title',
@@ -36,7 +37,9 @@ final class OMG_SEO
     private static $stats = [];
 
     /** Taxonomies with little unique content: not indexed and left out of the sitemap. */
-    private const THIN_TAX = ['pa_quantity', 'pa_languages'];
+    private const THIN_TAX = ['pa_quantity'];
+    /** Language pages are indexed (and in the sitemap) once they list at least this many products. */
+    private const LANG_MIN = 8;
 
     public static function init(): void
     {
@@ -52,6 +55,7 @@ final class OMG_SEO
         add_filter('rank_math/frontend/robots', [__CLASS__, 'robots'], 20);
         add_filter('rank_math/sitemap/exclude_post_type', [__CLASS__, 'sitemap_post_type'], 20, 2);
         add_filter('rank_math/sitemap/exclude_taxonomy', [__CLASS__, 'sitemap_taxonomy'], 20, 2);
+        add_filter('rank_math/sitemap/entry', [__CLASS__, 'sitemap_entry'], 20, 3);
         add_filter('bricks/frontend/render_data', [__CLASS__, 'archive_block'], 40, 3);
         add_filter('woocommerce_get_breadcrumb', [__CLASS__, 'breadcrumb'], 20);
         add_action('admin_init', [__CLASS__, 'term_fields']);
@@ -448,7 +452,7 @@ final class OMG_SEO
         }
         // Filtered / sorted listings, search results and thin attribute archives: crawlable, not indexed.
         $noise = array_diff(array_keys($_GET), ['market', 'currency', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid']);
-        $thin = is_tax(self::THIN_TAX);
+        $thin = is_tax(self::THIN_TAX) || (is_tax('pa_languages') && (int) (get_queried_object()->count ?? 0) < self::LANG_MIN);
         if (is_search() || $thin || (self::is_archive() && $noise)) {
             $robots['index'] = 'noindex';
             $robots['follow'] = 'follow';
@@ -465,6 +469,15 @@ final class OMG_SEO
     public static function sitemap_taxonomy($exclude, $type)
     {
         return in_array($type, self::THIN_TAX, true) ? true : $exclude;
+    }
+
+    /** Small language pages (noindex) stay out of the sitemap. */
+    public static function sitemap_entry($url, $type = '', $object = null)
+    {
+        if ($type === 'term' && $object instanceof WP_Term && $object->taxonomy === 'pa_languages' && (int) $object->count < self::LANG_MIN) {
+            return false;
+        }
+        return $url;
     }
 
     public static function breadcrumb(array $crumbs): array
@@ -529,6 +542,11 @@ final class OMG_SEO
             if ($plat) {
                 $f[] = ["Which platforms are {$n} games available on?", "You can buy {$n} games here for " . self::list_text($plat) . '. Each product shows its platform and activation steps.'];
             }
+        } elseif ($tax === 'pa_languages') {
+            $f[] = ["Do these games support {$n}?", "Yes. Every game on this page lists {$n} among its supported languages. The product page shows the full language list; some games support {$n} for text only, so check the details if you need {$n} audio."];
+            if ($plat) {
+                $f[] = ["Which platforms are {$n} games available on?", "Games in {$n} here are available for " . self::list_text($plat) . '. Use the platform filter to narrow the list.'];
+            }
         } elseif ($tax === 'pa_region') {
             $f[] = ["Where can I activate {$n} keys?", "Keys marked {$n} are meant to be activated in that region. The product page shows the region and warns you when your location does not match, so check it before you buy. Global keys work everywhere."];
         } else {
@@ -541,7 +559,7 @@ final class OMG_SEO
             $f[] = ["Are {$n} keys region locked?", 'Some are. Every product shows its activation region' . ($regions ? ' (for example ' . self::list_text($regions) . ')' : '') . ', and we warn you when it does not match the country you are browsing from. Global keys can be activated anywhere.'];
         }
         $f[] = ["How fast is delivery?", 'Digital products are delivered instantly after payment, to your email and your account dashboard.'];
-        $what = !$t ? 'games' : (in_array($tax, ['pa_platform', 'pa_genres', 'pa_developers', 'pa_publishers'], true) ? $n . ' games' : ($tax === 'pa_region' ? $n . ' keys' : $n));
+        $what = !$t ? 'games' : (in_array($tax, ['pa_platform', 'pa_genres', 'pa_developers', 'pa_publishers'], true) ? $n . ' games' : ($tax === 'pa_region' ? $n . ' keys' : ($tax === 'pa_languages' ? 'games in ' . $n : $n)));
         $f[] = ['Is it safe to buy ' . $what . ' on ' . self::BRAND . '?', 'Yes. Payments are processed securely at checkout, every order is covered by OMG Buyer Protection and our support team is available 24/7 if anything goes wrong.'];
         if ($pro > 0) {
             $f[] = ['Do OMG PRO members pay less?', 'Yes. PRO members get an extra ' . rtrim(rtrim(number_format($pro, 1), '0'), '.') . '% off member prices on games like these' . ($proPrice ? ". PRO costs {$proPrice} a month and the first month is discounted" : '') . '.'];
@@ -584,6 +602,11 @@ final class OMG_SEO
             }
         } elseif ($tax === 'pa_genres') {
             $p[] = esc_html("Discover {$n} games" . ($plat ? ' for ' . self::list_text($plat) : '') . '. Compare editions, check the region and get your code instantly after payment.');
+        } elseif ($tax === 'pa_languages') {
+            $p[] = esc_html("Games you can play in {$n}" . ($plat ? ', for ' . self::list_text($plat) : '') . '. Every game here lists ' . $n . ' among its supported languages; the product page shows whether that covers audio, interface or subtitles.');
+            if ($gen) {
+                $p[] = esc_html("Most of them are " . self::list_text($gen) . ' games. Keys are delivered instantly after payment.');
+            }
         } elseif ($tax === 'pa_region') {
             $p[] = esc_html("These products are sold for the {$n} region. Region keys only activate in the countries they are made for, so check the region on each product page; we warn you when it does not match your location.");
         } elseif ($t) {

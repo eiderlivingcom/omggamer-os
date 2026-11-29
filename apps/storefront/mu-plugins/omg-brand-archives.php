@@ -1,11 +1,11 @@
 <?php
 /**
- * Plugin Name: OMGGamer publisher and developer pages
- * Description: Publisher (/publishers/{name}/) and developer (/developers/{name}/) archives use the same product
+ * Plugin Name: OMGGamer publisher, developer and language pages
+ * Description: Publisher (/publishers/{name}/), developer (/developers/{name}/) and language (/languages/{name}/) archives use the same product
  *              archive template as collections, platforms, genres and regions: hero, filters, product cards and
  *              the SEO block (about, quick facts, FAQs, related links) from omg-seo. Product pages link the
  *              publisher and developer to these archives.
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 
 if (!defined('ABSPATH')) {
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 
 final class OMG_Brand_Archives
 {
-    public const TAXONOMIES = ['pa_publishers', 'pa_developers'];
+    public const TAXONOMIES = ['pa_publishers', 'pa_developers', 'pa_languages'];
     private const TEMPLATE = 'omg-product-archive-shop-collections-genres-platforms-regions';
 
     public static function init(): void
@@ -149,6 +149,9 @@ final class OMG_Brand_Archives
         }
         if ($name === 'pa_developers') {
             return 'Developer';
+        }
+        if ($name === 'pa_languages') {
+            return 'Languages';
         }
         return $label;
     }
