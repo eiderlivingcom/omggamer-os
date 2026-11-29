@@ -37,7 +37,7 @@ from app.db.models import (
 )
 from app.db.models.pricing import VariantPrice
 from app.media import staging as media_staging
-from app.pricing.engine import PricingEngine, preorder_price
+from app.pricing.engine import PricingEngine, preorder_price, preorder_sale_price
 from app.publishing.connector import ConnectorClient, ConnectorError
 from app.sync.service import mark_pushed
 
@@ -472,6 +472,7 @@ async def build_payload(
                     v.id in prices and prices[v.id].available and prices[v.id].selling_price is not None
                 ),
                 "preorder_price": preorder_price(prices.get(v.id), product.preorder_enabled),
+                "preorder_sale_price": preorder_sale_price(prices.get(v.id), product.preorder_enabled),
             }
             for v in variants
         ],

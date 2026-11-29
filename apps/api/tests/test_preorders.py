@@ -15,7 +15,7 @@ from sqlalchemy import select
 from app.db.models import Order, Preorder, VariantPrice
 from app.db.session import get_sessionmaker
 from app.orders.preorders import check_stock, expire
-from app.pricing.engine import preorder_price
+from app.pricing.engine import preorder_price, preorder_sale_price
 from tests.conftest import MakeUser, login
 from tests.test_orders import (  # noqa: F401  (fixtures)
     KeyStore,
@@ -226,7 +226,11 @@ async def test_unpaid_balance_moves_to_wallet_and_customer_can_choose_gift_code(
 
 
 def test_preorder_price_is_the_last_store_price_only_when_out_of_stock() -> None:
-    vp = VariantPrice(selling_price=None, available=False, last_price=Decimal("12.49"))
+    vp = VariantPrice(
+        selling_price=None, available=False, last_price=Decimal("24.99"), last_sale_price=Decimal("12.49")
+    )
+    assert preorder_price(vp, True) == "24.99" and preorder_sale_price(vp, True) == "12.49"
+    vp.last_price = Decimal("12.49")
     assert preorder_price(vp, True) == "12.49"
     assert preorder_price(vp, False) is None
     vp.available, vp.selling_price = True, Decimal("12.49")

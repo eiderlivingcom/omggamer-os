@@ -448,8 +448,10 @@ class OMG_Connector_Products
         // Out of stock at every supplier: sold as a pre-order for 10% of the last price (connector 1.10).
         $pre = isset($v['preorder_price']) && $v['preorder_price'] !== null && $v['preorder_price'] !== '' ? wc_format_decimal($v['preorder_price']) : '';
         if (!$in_stock && $pre !== '' && (float) $pre > 0) {
+            // Same regular + sale pair as when it was last in stock, so the storewide rules price it as before.
+            $pre_sale = isset($v['preorder_sale_price']) && $v['preorder_sale_price'] !== null && $v['preorder_sale_price'] !== '' ? wc_format_decimal($v['preorder_sale_price']) : '';
             $product->set_regular_price($pre);
-            $product->set_sale_price('');
+            $product->set_sale_price($pre_sale !== '' && (float) $pre_sale < (float) $pre ? $pre_sale : '');
             $product->update_meta_data('_omg_preorder', '1');
             $product->set_backorders('notify');
             $product->set_stock_status('onbackorder');
