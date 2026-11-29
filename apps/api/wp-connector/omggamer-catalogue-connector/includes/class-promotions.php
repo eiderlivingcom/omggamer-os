@@ -473,7 +473,7 @@ class OMG_Connector_Promotions
   </div>
 </section></template>
 <style id="omg-bundle-css">
-.omg-bundle{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:18px;border:1px solid #5a2333!important}
+html body #omg-dg-main>.omg-bundle{order:4!important}.omg-bundle{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:18px;border:1px solid #5a2333!important}
 .omg-bundle-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.omg-bundle-item{position:relative;display:flex;flex-direction:column;gap:8px;border:1px solid #3b2533;border-radius:14px;padding:12px;cursor:pointer;background:#161224}
 .omg-bundle-item input{position:absolute;opacity:0;pointer-events:none}.omg-bundle-check{position:absolute;top:10px;left:10px;width:26px;height:26px;border-radius:8px;background:#2a2540;display:grid;place-items:center}.omg-bundle-item input:checked+.omg-bundle-check{background:#e5384f}.omg-bundle-item input:checked+.omg-bundle-check::after{content:"";width:10px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}.omg-bundle-item input:focus-visible+.omg-bundle-check{outline:2px solid #fff}
 .omg-bundle-item img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px}.omg-bundle-name{font-weight:700;color:#fff;font-size:14px;line-height:1.3}.omg-bundle-each{font-size:13px;color:#b9b3cf}
