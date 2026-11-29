@@ -1,0 +1,70 @@
+<?php
+/**
+ * Plugin Name: OMGGamer product facts icons
+ * Description: The Platform / Type / Delivery facts on product pages get meaningful icons instead of the same grey
+ *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
+ *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
+ *              subscription) and a yellow bolt when delivery is instant.
+ * Version: 1.0.0
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+add_action('wp_footer', static function (): void {
+    if (!function_exists('is_product') || !is_product()) {
+        return;
+    }
+    $svg = static function (string $body, string $stroke = '#c4b5fd', string $fill = 'none'): string {
+        $s = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='{$fill}' stroke='{$stroke}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{$body}</svg>";
+        return 'url("data:image/svg+xml,' . rawurlencode($s) . '")';
+    };
+    $icons = [
+        'key' => $svg("<circle cx='7.5' cy='15.5' r='4.5'/><path d='m10.7 12.3 9.3-9.3M16 7l3 3M14 9l2 2'/>"),
+        'account' => $svg("<circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/>"),
+        'gift' => $svg("<rect x='3' y='8' width='18' height='4' rx='1'/><path d='M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5'/>"),
+        'topup' => $svg("<ellipse cx='12' cy='6' rx='7' ry='3'/><path d='M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6'/>"),
+        'subscription' => $svg("<path d='M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5'/>"),
+        'bolt' => $svg("<path d='M13 2 4 14h7l-1 8 9-12h-7z'/>", '#f5c84c', '#f5c84c'),
+        'clock' => $svg("<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>", '#c4b5fd'),
+    ];
+    ?>
+<style id="omg-spec-icons">
+html body #omg-dg .omg-dg-spec::before{background-color:#241a3d!important}
+html body #omg-dg .omg-dg-spec[data-ic]::before{background-color:#241a3d!important;background-image:var(--omg-ic)!important;background-size:18px!important}
+html body #omg-dg .omg-dg-spec[data-ic="bolt"]::before{background-color:rgba(245,200,76,.16)!important;box-shadow:inset 0 0 0 1px rgba(245,200,76,.35)}
+<?php foreach ($icons as $k => $u) : ?>html body #omg-dg .omg-dg-spec[data-ic="<?php echo esc_attr($k); ?>"]{--omg-ic:<?php echo $u; // phpcs:ignore -- encoded above ?>}
+<?php endforeach; ?>
+html body #omg-dg .omg-dg-spec.has-pf::before{display:none!important}
+html body #omg-dg .omg-dg-spec .omg-spec-pf{position:static!important;grid-column:1;grid-row:1/span 2;align-self:center;width:36px!important;height:36px!important;border-radius:10px!important;border:0!important;box-shadow:none!important;transform:none!important}
+html body #omg-dg .omg-dg-spec .omg-spec-pf::before{width:18px;height:18px}
+html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="epic-games"],html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="rockstar-games"]{background-size:20px!important;background-position:center!important;background-repeat:no-repeat!important}
+</style>
+<script id="omg-spec-icons-js">
+(function(){
+  function run(){
+    var pf = document.getElementById('omg-dg-spec-platform');
+    if (pf && !pf.classList.contains('has-pf')) {
+      var a = pf.querySelector('a[href*="/platform/"]');
+      var m = a && a.getAttribute('href').match(/\/platform\/([^\/?#]+)/);
+      if (m) {
+        var s = document.createElement('span'); s.className = 'omg-pf omg-spec-pf'; s.setAttribute('data-pf', m[1]); s.setAttribute('aria-hidden', 'true');
+        pf.insertBefore(s, pf.firstChild); pf.classList.add('has-pf');
+      }
+    }
+    var ty = document.getElementById('omg-dg-spec-type');
+    if (ty && !ty.hasAttribute('data-ic')) {
+      var t = (ty.querySelector('.omg-dg-spec-v') || ty).textContent.toLowerCase();
+      ty.setAttribute('data-ic', /gift/.test(t) ? 'gift' : /account/.test(t) ? 'account' : /top.?up|currency|points|coins|credit/.test(t) ? 'topup' : /subscription|membership/.test(t) ? 'subscription' : 'key');
+    }
+    var dl = document.getElementById('omg-dg-spec-delivery');
+    if (dl && !dl.hasAttribute('data-ic')) {
+      dl.setAttribute('data-ic', /instant/i.test((dl.querySelector('.omg-dg-spec-v') || dl).textContent) ? 'bolt' : 'clock');
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+</script>
+    <?php
+}, 92);
