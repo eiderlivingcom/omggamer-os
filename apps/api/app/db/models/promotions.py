@@ -78,3 +78,7 @@ class Bundle(UUIDPk, Timestamps, Base):
     source: Mapped[str] = mapped_column(String(10), nullable=False, default="manual")
     sold: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # Store categories whose product pages also show this bundle: [{"slug": "game-keys", "name": "Game Keys"}]
+    categories: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )

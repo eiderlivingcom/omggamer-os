@@ -63,12 +63,19 @@ class OMG_Connector_Promotions
                 }
             }
             if (count($items) >= 2) {
+                $cats = [];
+                foreach (array_slice((array) ($b['categories'] ?? []), 0, 30) as $c) {
+                    if (is_array($c) && (!empty($c['slug']) || !empty($c['name']))) {
+                        $cats[] = ['slug' => sanitize_title((string) ($c['slug'] ?? '')), 'name' => sanitize_text_field((string) ($c['name'] ?? ''))];
+                    }
+                }
                 $bundles[] = [
                     'id' => (string) $b['id'],
                     'name' => sanitize_text_field((string) ($b['name'] ?? '')),
                     'discount_pct' => (float) ($b['discount_pct'] ?? 0),
                     'partial_pct' => (float) ($b['partial_pct'] ?? 0),
                     'items' => $items,
+                    'categories' => $cats,
                 ];
             }
         }
@@ -154,23 +161,48 @@ class OMG_Connector_Promotions
         return null;
     }
 
-    /** Bundles that include this product (or one of its variations). */
+    /** Bundles that include this product (first), then bundles shown on one of its categories. */
     private static function bundles_for(WC_Product $p)
     {
         $ids = [$p->get_id()];
         if ($p->is_type('variable')) {
             $ids = array_merge($ids, $p->get_children());
         }
-        $out = [];
+        // The product's categories and all their parents, by slug and by name.
+        $slugs = [];
+        $names = [];
+        $terms = wp_get_post_terms($p->get_id(), 'product_cat');
+        foreach (is_wp_error($terms) ? [] : $terms as $t) {
+            foreach (array_merge([(int) $t->term_id], array_map('intval', get_ancestors($t->term_id, 'product_cat', 'taxonomy'))) as $tid) {
+                $term = get_term($tid, 'product_cat');
+                if ($term && !is_wp_error($term)) {
+                    $slugs[$term->slug] = true;
+                    $names[mb_strtolower(html_entity_decode($term->name, ENT_QUOTES))] = true;
+                }
+            }
+        }
+        $own = [];
+        $by_cat = [];
         foreach ((array) (self::data()['bundles'] ?? []) as $b) {
+            $member = false;
             foreach ($b['items'] as $i) {
                 if (in_array((int) $i['wc_id'], $ids, true)) {
-                    $out[] = $b;
+                    $member = true;
+                    break;
+                }
+            }
+            if ($member) {
+                $own[] = $b;
+                continue;
+            }
+            foreach ((array) ($b['categories'] ?? []) as $c) {
+                if ((!empty($c['slug']) && isset($slugs[$c['slug']])) || (!empty($c['name']) && isset($names[mb_strtolower($c['name'])]))) {
+                    $by_cat[] = $b;
                     break;
                 }
             }
         }
-        return $out;
+        return array_merge($own, $by_cat);
     }
 
     // ------------------------------------------------------------------ cart
@@ -446,14 +478,22 @@ class OMG_Connector_Promotions
         if (!$bundles) {
             return;
         }
-        $b = $bundles[0];
+        $b = null;
         $cards = [];
-        foreach ($b['items'] as $i) {
-            $ip = wc_get_product((int) $i['wc_id']);
-            if (!self::buyable($ip)) {
-                return; // a bundle is only offered while every item can be bought
+        foreach ($bundles as $cand) {
+            $cards = [];
+            foreach ($cand['items'] as $i) {
+                $ip = wc_get_product((int) $i['wc_id']);
+                if (!self::buyable($ip)) {
+                    continue 2; // a bundle is only offered while every item can be bought
+                }
+                $cards[] = ['id' => (int) $i['wc_id'], 'floor' => self::here(self::floor_of($ip))] + self::card_data($ip);
             }
-            $cards[] = ['id' => (int) $i['wc_id'], 'floor' => self::here(self::floor_of($ip))] + self::card_data($ip);
+            $b = $cand;
+            break;
+        }
+        if (!$b) {
+            return;
         }
         $dp = wc_get_price_decimals();
         $fmt = ['symbol' => html_entity_decode(get_woocommerce_currency_symbol()), 'dp' => $dp, 'pos' => get_option('woocommerce_currency_pos', 'left')];

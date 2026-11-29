@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.core.deps import DB, require
 from app.core.errors import AppError
-from app.db.models import Bundle, Deal, Storefront, User
+from app.db.models import Bundle, Deal, ProductCategory, Storefront, User
 from app.modules.audit.service import record
 from app.promotions import service as svc
 
@@ -213,6 +213,11 @@ async def list_bundles(db: DB, _: User = require("pricing:read")) -> list[dict[s
     return out
 
 
+class CategoryRef(BaseModel):
+    slug: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=160)
+
+
 class BundleIn(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     variant_ids: list[uuid.UUID] = Field(min_length=2, max_length=4)
@@ -220,6 +225,7 @@ class BundleIn(BaseModel):
     partial_pct: Decimal = Field(default=Decimal("0"), ge=0, le=90, max_digits=5, decimal_places=2)
     status: str = Field(default="active", pattern="^(draft|active|paused)$")
     source: str = Field(default="manual", pattern="^(manual|suggested)$")
+    categories: list[CategoryRef] = Field(default_factory=list, max_length=30)
 
 
 class CheckIn(BaseModel):
@@ -250,6 +256,7 @@ async def _save_bundle(db: DB, b: Bundle, body: BundleIn) -> None:
     b.partial_pct = svc.q2(body.partial_pct)
     b.status = body.status
     b.source = body.source
+    b.categories = [c.model_dump() for c in body.categories]
 
 
 @router.post("/promotions/bundles", response_model=dict[str, Any])
@@ -290,6 +297,23 @@ async def delete_bundle(
     await db.commit()
     await svc.push(db, await _sf(db), force=True)
     return {"ok": True}
+
+
+@router.get("/promotions/categories", response_model=list[dict[str, Any]])
+async def store_categories(db: DB, _: User = require("pricing:read")) -> list[dict[str, Any]]:
+    """Store categories a bundle can be shown on (with their parent path for display)."""
+    cats = {c.id: c for c in (await db.execute(select(ProductCategory))).scalars()}
+    out = []
+    for c in cats.values():
+        path: list[str] = []
+        cur: ProductCategory | None = c
+        guard = 0
+        while cur is not None and guard < 10:
+            path.insert(0, cur.name)
+            cur = cats.get(cur.parent_id) if cur.parent_id else None
+            guard += 1
+        out.append({"slug": c.slug, "name": c.name, "path": " / ".join(path)})
+    return sorted(out, key=lambda x: x["path"].lower())
 
 
 @router.post("/promotions/push", response_model=dict[str, Any])

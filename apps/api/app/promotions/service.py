@@ -510,6 +510,7 @@ async def payload(db: AsyncSession, sf: Storefront) -> dict[str, Any]:
                     {"variant_id": i["variant_id"], "wc_id": wc.get(uuid.UUID(i["variant_id"]))}
                     for i in b.items
                 ],
+                "categories": b.categories or [],
             }
             for b in bundles
             if all(wc.get(uuid.UUID(i["variant_id"])) for i in b.items)

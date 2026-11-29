@@ -26,8 +26,9 @@ type Check = {
 };
 type BundleRow = {
   id: string; name: string; items: { variant_id: string; product_id: string }[]; discount_pct: string; partial_pct: string;
-  status: string; source: string; sold: number; check: Check;
+  status: string; source: string; sold: number; check: Check; categories?: Cat[];
 };
+type Cat = { slug: string; name: string; path?: string };
 type Idea = { variant_ids: string[]; names: string[]; why: string; total: string; max_discount: string };
 
 const optName = (o: Opt) => `${o.title}${o.label ? ` (${o.label})` : ""}`;
@@ -262,12 +263,16 @@ function BundlesTab({ manage, onError, onNotice }: { manage: boolean; onError: (
   const [part, setPart] = useState("5");
   const [check, setCheck] = useState<Check | null>(null);
   const [source, setSource] = useState<"manual" | "suggested">("manual");
+  const [cats, setCats] = useState<Cat[]>([]);
+  const [allCats, setAllCats] = useState<Cat[]>([]);
+  const [catQ, setCatQ] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [b, i] = await Promise.all([api<BundleRow[]>("/promotions/bundles"), api<Idea[]>("/promotions/bundles/suggestions")]);
+      const [b, i, c] = await Promise.all([api<BundleRow[]>("/promotions/bundles"), api<Idea[]>("/promotions/bundles/suggestions"), api<Cat[]>("/promotions/categories")]);
       setRows(b);
       setIdeas(i);
+      setAllCats(c);
     } catch (e) {
       onError(e instanceof ApiError ? e.message : "Could not load bundles.");
     }
@@ -301,10 +306,11 @@ function BundlesTab({ manage, onError, onNotice }: { manage: boolean; onError: (
     setDisc("15");
     setPart("5");
     setSource("manual");
+    setCats([]);
   }
 
   async function save(status: string) {
-    const body = { name: name || items.map((i) => i.title).join(" + ").slice(0, 160), variant_ids: variantIds, discount_pct: Number(disc), partial_pct: Number(part), status, source };
+    const body = { name: name || items.map((i) => i.title).join(" + ").slice(0, 160), variant_ids: variantIds, discount_pct: Number(disc), partial_pct: Number(part), status, source, categories: cats.map(({ slug, name }) => ({ slug, name })) };
     try {
       await api(editing ? `/promotions/bundles/${editing}` : "/promotions/bundles", { method: editing ? "PUT" : "POST", json: body });
       onNotice(status === "active" ? "Bundle saved and shown on the product pages." : "Bundle saved as a draft.");
@@ -317,7 +323,7 @@ function BundlesTab({ manage, onError, onNotice }: { manage: boolean; onError: (
 
   async function setStatus(b: BundleRow, status: string) {
     try {
-      await api(`/promotions/bundles/${b.id}`, { method: "PUT", json: { name: b.name, variant_ids: b.items.map((i) => i.variant_id), discount_pct: Number(b.discount_pct), partial_pct: Number(b.partial_pct), status, source: b.source } });
+      await api(`/promotions/bundles/${b.id}`, { method: "PUT", json: { name: b.name, variant_ids: b.items.map((i) => i.variant_id), discount_pct: Number(b.discount_pct), partial_pct: Number(b.partial_pct), status, source: b.source, categories: b.categories ?? [] } });
       await load();
     } catch (e) {
       onError(e instanceof ApiError ? e.message : "Could not change the bundle.");
@@ -350,6 +356,28 @@ function BundlesTab({ manage, onError, onNotice }: { manage: boolean; onError: (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Discount with every item (%)" type="number" min="1" max="90" step="0.5" value={disc} onChange={(e) => setDisc(e.target.value)} hint={check ? `Most allowed: ${check.max_discount}%` : undefined} />
                 <Field label="Discount with 2 or more (%)" type="number" min="0" max="90" step="0.5" value={part} onChange={(e) => setPart(e.target.value)} hint="0 = only the full set gets a discount" />
+              </div>
+              <div>
+                <span className="mb-1 block text-xs font-semibold text-ink-700">Also show on these categories</span>
+                <p className="mb-2 text-xs text-ink-500">The bundle always shows on its own items&apos; pages. Pick categories to show it on every product in them too (subcategories included).</p>
+                {cats.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {cats.map((c) => (
+                      <span key={c.slug} className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800">
+                        {c.path || c.name}
+                        <button type="button" aria-label={`Remove ${c.name}`} className="ml-1 text-brand-700 hover:text-rose-700" onClick={() => setCats(cats.filter((x) => x.slug !== c.slug))}>&times;</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <Field label="Find a category" value={catQ} onChange={(e) => setCatQ(e.target.value)} placeholder="Game Keys" />
+                {catQ.trim().length > 0 && (
+                  <ul className="mt-2 max-h-48 divide-y divide-ink-100 overflow-y-auto rounded-lg border border-ink-100">
+                    {allCats.filter((c) => !cats.some((x) => x.slug === c.slug) && (c.path || c.name).toLowerCase().includes(catQ.trim().toLowerCase())).slice(0, 20).map((c) => (
+                      <li key={c.slug}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-ink-50" onClick={() => { setCats([...cats, c]); setCatQ(""); }}>{c.path || c.name}</button></li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
             <div className="rounded-lg bg-ink-50 p-4 text-sm">
@@ -400,13 +428,14 @@ function BundlesTab({ manage, onError, onNotice }: { manage: boolean; onError: (
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2"><span className="font-medium text-ink-900">{b.name}</span><Pill tone={b.status === "active" ? "ok" : "muted"}>{b.status}</Pill>{!b.check.ok && b.status === "active" && <Pill tone="warn">needs a look</Pill>}</div>
                   <div className="mt-0.5 truncate text-xs text-ink-500">{b.check.items.map(optName).join(" + ")}</div>
+                  {b.categories && b.categories.length > 0 && <div className="mt-0.5 text-xs text-ink-500">Also on: {b.categories.map((c) => c.name).join(", ")}</div>}
                   <div className="mt-0.5 text-xs text-ink-500">{Number(b.discount_pct)}% off ({Number(b.partial_pct)}% for 2+) · {money(b.check.price, b.check.currency)} instead of {money(b.check.total, b.check.currency)} · profit {money(b.check.profit, b.check.currency)} · sold {b.sold}</div>
                   {!b.check.ok && <div className="mt-0.5 text-xs text-amber-700">{b.check.problems.join(" ")}</div>}
                 </div>
                 {manage && (
                   <div className="flex gap-2">
                     <Button variant="ghost" onClick={() => setStatus(b, b.status === "active" ? "paused" : "active")}>{b.status === "active" ? "Pause" : "Show"}</Button>
-                    <Button variant="ghost" onClick={() => { setEditing(b.id); setName(b.name); setItems(b.check.items); setDisc(String(Number(b.discount_pct))); setPart(String(Number(b.partial_pct))); setSource(b.source as "manual" | "suggested"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</Button>
+                    <Button variant="ghost" onClick={() => { setEditing(b.id); setName(b.name); setItems(b.check.items); setDisc(String(Number(b.discount_pct))); setPart(String(Number(b.partial_pct))); setSource(b.source as "manual" | "suggested"); setCats(b.categories ?? []); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit</Button>
                     <Button variant="ghost" onClick={async () => { if (!window.confirm(`Delete "${b.name}"?`)) return; await api(`/promotions/bundles/${b.id}`, { method: "DELETE" }).catch(() => undefined); await load(); }}>Delete</Button>
                   </div>
                 )}

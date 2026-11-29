@@ -5,7 +5,7 @@
  *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
  *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
  *              subscription) and a yellow bolt when delivery is instant. Genre chips follow the dark theme; empty chips are hidden.
- * Version: 1.0.5
+ * Version: 1.1.0
  */
 
 if (!defined('ABSPATH')) {
@@ -20,6 +20,14 @@ add_action('wp_footer', static function (): void {
         $s = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='{$fill}' stroke='{$stroke}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{$body}</svg>";
         return 'url("data:image/svg+xml,' . rawurlencode($s) . '")';
     };
+    $langs = [];
+    $terms = taxonomy_exists('pa_languages') ? wp_get_post_terms((int) get_queried_object_id(), 'pa_languages') : [];
+    foreach (is_wp_error($terms) ? [] : $terms as $t) {
+        $url = get_term_link($t);
+        if (!is_wp_error($url)) {
+            $langs[mb_strtolower(trim(html_entity_decode($t->name, ENT_QUOTES)))] = $url;
+        }
+    }
     $icons = [
         'key' => $svg("<rect x='2' y='6' width='20' height='12' rx='3'/><path d='M7 10.5v3M9.5 10.5v3M12 10.5v3M15.5 12h3'/>"),
         'account' => $svg("<circle cx='12' cy='8' r='4'/><path d='M4 21a8 8 0 0 1 16 0'/>"),
@@ -32,15 +40,20 @@ add_action('wp_footer', static function (): void {
         'publisher' => $svg("<path d='M4 21V7l8-4 8 4v14M4 21h16M9 21v-5h6v5M9 10h.01M15 10h.01'/>"),
         'release' => $svg("<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M3 10h18M8 3v4M16 3v4'/>"),
         'age' => $svg("<path d='M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z'/><path d='m9 12 2 2 4-4'/>"),
+        'languages' => $svg("<path d='M4 5h8M8 3v2M10 5c-.5 3-2.5 6-6 8M6 9c1 2 3 3.5 5 4M13 21l4-10 4 10M14.5 17.5h5'/>"),
         'bolt' => $svg("<path d='M13 2 4 14h7l-1 8 9-12h-7z'/>", '#f5c84c', '#f5c84c'),
         'clock' => $svg("<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>", '#c4b5fd'),
     ];
     ?>
 <style id="omg-spec-icons">
 html body #omg-dg .omg-dg-spec::before{background-color:#241a3d!important;width:34px!important;height:34px!important;min-width:34px!important;border-radius:10px!important;background-size:17px!important;background-position:center!important;background-repeat:no-repeat!important}
-html body #omg-dg .omg-dg-chip{background:#211a36!important;border:1px solid #3b3256!important;color:#d8d2ee!important}
-html body #omg-dg .omg-dg-chip span{color:#d8d2ee!important}
-html body #omg-dg .omg-dg-chip[data-empty]{display:none!important}
+html body .omg-dg-chip,html body a.omg-dg-chip{background:#211a36!important;border:1px solid #3b3256!important;color:#d8d2ee!important;text-decoration:none!important}
+html body .omg-dg-chip span{color:#d8d2ee!important}
+html body a.omg-dg-chip:hover,html body a.omg-dg-chip:focus-visible{border-color:#8b5cf6!important}html body a.omg-dg-chip:hover span{color:#fff!important}
+html body .omg-dg-chip[data-empty]{display:none!important}
+html body #omg-dg #omg-dg-langs.omg-moved{display:none!important}
+html body #omg-dg #omg-dg-spec-languages .omg-dg-spec-v a{color:inherit}
+html body #omg-dg #omg-dg-spec-languages .omg-dg-spec-v a:hover{color:#d8b4fe}
 html body #omg-dg .omg-dg-spec[data-ic]::before{background-color:#241a3d!important;background-image:var(--omg-ic)!important;background-size:17px!important}
 html body #omg-dg .omg-dg-spec[data-ic="bolt"]::before{background-color:rgba(245,200,76,.16)!important;box-shadow:inset 0 0 0 1px rgba(245,200,76,.35)}
 <?php foreach ($icons as $k => $u) : ?>html body #omg-dg .omg-dg-spec[data-ic="<?php echo esc_attr($k); ?>"]{--omg-ic:<?php echo $u; // phpcs:ignore -- encoded above ?>}
@@ -70,7 +83,30 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
       ty.setAttribute('data-ic', /gift/.test(t) ? 'gift' : /account/.test(t) ? 'account' : /top.?up|currency|points|coins|credit|v-?bucks|gems|gold/.test(t) ? 'topup' : /subscription|membership/.test(t) ? 'subscription' : 'key');
     }
     ['region', 'genre', 'developer', 'publisher', 'release', 'age'].forEach(function(k){ var el = document.getElementById('omg-dg-spec-' + k); if (el && !el.hasAttribute('data-ic')) el.setAttribute('data-ic', k); });
-    document.querySelectorAll('#omg-dg .omg-dg-chip').forEach(function(c){ if (!c.textContent.trim()) c.setAttribute('data-empty', ''); });
+    var langUrl = <?php echo wp_json_encode($langs); ?>;
+    var link = function(name){ var u = langUrl[name.trim().toLowerCase()]; return u ? '<a href="' + u + '">' + name.trim().replace(/[<>&]/g, '') + '</a>' : name.trim().replace(/[<>&]/g, ''); };
+    var lg = document.getElementById('omg-dg-langs'), specs = document.getElementById('omg-dg-specs');
+    if (lg && specs && !document.getElementById('omg-dg-spec-languages')) {
+      var names = [].map.call(lg.querySelectorAll('.omg-dg-chip'), function(c){ return c.textContent; }).filter(function(t){ return t.trim(); });
+      if (names.length) {
+        var row = document.createElement('div'); row.id = 'omg-dg-spec-languages'; row.className = 'brxe-block omg-dg-spec'; row.setAttribute('data-ic', 'languages');
+        row.innerHTML = '<p class="brxe-text-basic omg-dg-spec-k">Languages</p><p class="brxe-text-basic omg-dg-spec-v"></p>';
+        row.querySelector('.omg-dg-spec-v').innerHTML = names.map(link).join(', ');
+        var genre = document.getElementById('omg-dg-spec-genre');
+        var after = genre && genre.nextElementSibling; // same column as Genre, one row lower
+        if (after && after.nextSibling) { specs.insertBefore(row, after.nextSibling); } else { specs.appendChild(row); }
+        lg.classList.add('omg-moved');
+      }
+    }
+    // Language chips elsewhere on the page (e.g. the "Languages" list under the description) link to their pages.
+    document.querySelectorAll('.omg-dg-chip').forEach(function(c){
+      if (c.tagName === 'A' || c.closest('a')) return;
+      var u = langUrl[c.textContent.trim().toLowerCase()];
+      var grp = c.parentElement && c.parentElement.parentElement ? c.parentElement.parentElement.textContent.slice(0, 40).toLowerCase() : '';
+      if (!u || (grp.indexOf('language') === -1 && !c.closest('#omg-dg-langs'))) return;
+      var a = document.createElement('a'); a.href = u; a.className = c.className; a.innerHTML = c.innerHTML; c.parentNode.replaceChild(a, c);
+    });
+    document.querySelectorAll('.omg-dg-chip').forEach(function(c){ if (!c.textContent.trim()) c.setAttribute('data-empty', ''); });
     var dl = document.getElementById('omg-dg-spec-delivery');
     if (dl && !dl.hasAttribute('data-ic')) {
       dl.setAttribute('data-ic', /instant/i.test((dl.querySelector('.omg-dg-spec-v') || dl).textContent) ? 'bolt' : 'clock');

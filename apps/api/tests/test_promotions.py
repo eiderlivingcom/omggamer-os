@@ -193,10 +193,18 @@ async def test_bundles_are_checked_and_suggested(
     assert r.status_code == 422
     r = await client.post(
         "/api/v1/promotions/bundles",
-        json={"name": "Hades both", "variant_ids": both, "discount_pct": 20, "partial_pct": 10},
+        json={
+            "name": "Hades both",
+            "variant_ids": both,
+            "discount_pct": 20,
+            "partial_pct": 10,
+            "categories": [{"slug": "game-keys", "name": "Game Keys"}],
+        },
     )
     assert r.status_code == 200, r.text
     sent = store.promotions[-1]["bundles"][0]
+    assert sent["categories"] == [{"slug": "game-keys", "name": "Game Keys"}]
+    assert isinstance((await client.get("/api/v1/promotions/categories")).json(), list)
     assert sent["discount_pct"] == "20.00" and [i["wc_id"] for i in sent["items"]] == ["5011", "5012"]
     listed = (await client.get("/api/v1/promotions/bundles")).json()
     assert listed[0]["check"]["price"] == "40.00" and listed[0]["check"]["profit"] == "15.00"
