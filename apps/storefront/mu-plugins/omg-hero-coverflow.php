@@ -8,7 +8,7 @@
  *              The PRO and first-order cards are not shown on the home page. Big current games are added as slides
  *              (a curated list matched to in-stock base games, then best sellers), after the hero's own slides; the
  *              carousel shows the current slide and two on each side.
- * Version: 1.2.0
+ * Version: 1.2.1
  */
 
 if (!defined('ABSPATH')) {
@@ -170,7 +170,13 @@ final class OMG_Hero_Trending
             if (!$p || !$p->is_in_stock() || (class_exists('OMG_SEO') && OMG_SEO::physical($p->get_id()))) {
                 continue;
             }
-            $title = trim((string) preg_replace('/\s*\([^)]*\)/', '', $p->get_name()));
+            // Strip bracketed notes, including nested ones like "(Steam (Global))", and any stray bracket left over.
+            $title = $p->get_name();
+            do {
+                $prev = $title;
+                $title = (string) preg_replace('/\s*\([^()]*\)/', '', $title);
+            } while ($title !== $prev);
+            $title = trim(str_replace(['(', ')'], '', $title));
             $key = mb_strtolower($title);
             if ($title === '' || isset($seen[$key]) || stripos($title, 'grand theft auto vi') !== false) {
                 continue; // one slide per game; GTA VI has its own slide
