@@ -506,6 +506,97 @@ async def cancel_job(
     return out
 
 
+@router.get("/prompt-preview", response_model=dict[str, Any])
+async def prompt_preview(product_id: uuid.UUID, db: DB, _: User = require("ai:manage")) -> dict[str, Any]:
+    """Exactly what the AI receives for this product: system message, user message and answer schema."""
+    from app.ai import content as content_mod
+    from app.ai.runner import prompt_values
+
+    product = await db.get(Product, product_id)
+    if product is None:
+        raise AppError(404, "not_found", "Product not found.")
+    settings = await ai_settings.get_settings(db)
+    facts, description, _images = await content_mod.gather(db, product)
+    prompt = await ai_settings.active_prompt(db)
+    values = await prompt_values(db, product, settings, facts, description)
+    system, user, schema = ai_settings.build_messages(prompt, values, settings)
+    return {
+        "product": product.canonical_title,
+        "prompt_version": prompt.version,
+        "system": system,
+        "user": user,
+        "field_descriptions": {
+            k: (
+                v.get("description")
+                or (v.get("items", {}).get("properties", {}).get("alt", {}).get("description"))
+            )
+            for k, v in schema["properties"].items()
+        },
+    }
+
+
+class BulkJobsIn(BaseModel):
+    job_ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+    action: Literal["remove", "run", "queue"]
+
+
+@router.post("/jobs/bulk", response_model=dict[str, Any])
+async def bulk_jobs(
+    body: BulkJobsIn, request: Request, db: DB, actor: User = require("content:write")
+) -> dict[str, Any]:
+    """Several jobs at once: remove them from the queue, run them now, or queue their products again."""
+    jobs = list((await db.execute(select(AiJob).where(AiJob.id.in_(body.job_ids)))).scalars())
+    done: list[uuid.UUID] = []
+    skipped = 0
+    if body.action == "remove":
+        for j in jobs:
+            if j.status in ("queued", "paused", "failed"):
+                j.status, j.completed_at, j.error_message = "cancelled", _now(), "Removed from the queue"
+                done.append(j.id)
+            else:
+                skipped += 1
+    elif body.action == "run":
+        for j in jobs:
+            if j.status in ("queued", "paused"):
+                j.status = "queued"
+                done.append(j.id)
+            else:
+                skipped += 1
+    else:  # queue again: a new job for each product that has no job waiting or running
+        products = {j.product_id for j in jobs if j.product_id and j.status not in ACTIVE_JOB_STATUSES}
+        busy = (
+            set(
+                (
+                    await db.execute(
+                        select(AiJob.product_id).where(
+                            AiJob.product_id.in_(products), AiJob.status.in_(ACTIVE_JOB_STATUSES)
+                        )
+                    )
+                ).scalars()
+            )
+            if products
+            else set()
+        )
+        for pid in products - busy:
+            job = AiJob(product_id=pid, task="regenerate", status="queued", created_by=actor.id)
+            db.add(job)
+            await db.flush()
+            done.append(job.id)
+        skipped = len(jobs) - len(done)
+    await record(
+        db,
+        f"ai.jobs_{body.action}",
+        actor=actor,
+        summary=f"{body.action.capitalize()}: {len(done)} AI jobs",
+        data={"count": len(done)},
+        request=request,
+    )
+    await db.commit()
+    if body.action in ("run", "queue") and done:
+        ai_queue.enqueue(done)
+    return {"ok": True, "done": len(done), "skipped": skipped}
+
+
 @router.get("/costs", response_model=Costs)
 async def costs(
     db: DB, days: int = Query(default=30, ge=1, le=365), _: User = require("catalogue:read")

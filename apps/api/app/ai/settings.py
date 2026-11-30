@@ -227,6 +227,25 @@ def field_instructions(settings: dict[str, Any]) -> str:
     return "Instructions for each field of your JSON answer:\n" + "\n".join(lines)
 
 
+def build_messages(
+    prompt: Any, values: dict[str, Any], settings: dict[str, Any]
+) -> tuple[str, str, dict[str, Any]]:
+    """System message, user message and answer schema for one product.
+
+    The field prompts are the authority for their field: they close the system message (stated to override the
+    general rules above them) and are the description of each field in the answer schema."""
+    from app.ai import content as content_mod
+
+    system = render(prompt.system_prompt, values)
+    system = (
+        f"{system}\n\nField instructions. Follow each one exactly when you write that field of your "
+        "JSON answer; for that field it overrides any general rule above (for example about length, tone "
+        "or format):\n" + "\n".join(f"- {k}: {v}" for k, v in field_prompts(settings).items())
+    )
+    user = render(prompt.user_template, values)
+    return system, user, content_mod.schema_for(field_prompts(settings))
+
+
 def field_prompts_digest(settings: dict[str, Any]) -> str:
     """Short fingerprint of the field prompts, part of the prompt version so a change regenerates content."""
     import hashlib

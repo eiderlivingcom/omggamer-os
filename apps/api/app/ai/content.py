@@ -76,6 +76,24 @@ OUTPUT_SCHEMA: dict[str, Any] = {
     },
 }
 
+
+def schema_for(field_prompts: dict[str, str]) -> dict[str, Any]:
+    """The answer schema with each field's prompt (AI Studio > Prompts) as that field's description, so the
+    model reads the instruction right where it writes the field."""
+    import copy
+
+    schema = copy.deepcopy(OUTPUT_SCHEMA)
+    props = schema["properties"]
+    for key, prompt in field_prompts.items():
+        if not prompt or key not in props:
+            continue
+        if key == "image_alt_text":
+            props[key]["items"]["properties"]["alt"]["description"] = prompt
+        else:
+            props[key]["description"] = prompt
+    return schema
+
+
 # Store page sections kept in product_content.sections: key -> (kind, max items, max characters per item).
 SECTIONS: dict[str, tuple[str, int, int]] = {
     "edition_includes": ("list", 12, 200),

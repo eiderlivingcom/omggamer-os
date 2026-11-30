@@ -9,8 +9,9 @@ import time
 import traceback
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import httpx
 from redis.asyncio import Redis
@@ -75,6 +76,12 @@ class AiRunner:
                 job = await db.get(AiJob, job_id)
                 if job is None or job.status not in ("queued", "running"):
                     return AiOutcome("stopped")
+                if (
+                    job.status == "running"
+                    and job.started_at
+                    and now() - job.started_at < timedelta(minutes=15)
+                ):
+                    return AiOutcome("stopped")  # another worker is writing it right now
                 settings = await ai_settings.get_settings(db)
                 if settings["paused"]:
                     job.status = "paused"
@@ -109,7 +116,7 @@ class AiRunner:
         prompt = await ai_settings.active_prompt(db)
         # The field prompts (AI Studio > Prompts) are part of the version: editing one regenerates on the
         # next run.
-        prompt_version = f"content-v{prompt.version}-f{ai_settings.field_prompts_digest(settings)}"
+        prompt_version = f"content-v{prompt.version}-f{ai_settings.field_prompts_digest(settings)}-p2"
         locale = str(settings.get("locale") or "en")
         current = await ContentRepository(db).current(product.id, locale)
         if (
@@ -125,21 +132,8 @@ class AiRunner:
 
         key = await ai_settings.api_key(db)
         categories = await content_mod.category_names(db)
-        values = {
-            "facts": json.dumps(facts, ensure_ascii=False, indent=1, default=str),
-            "categories": "\n".join(f"- {c}" for c in categories) or "(no categories defined; return null)",
-            "description": description or "(none)",
-            "language": settings["language"],
-            "brand_voice": settings["brand_voice"],
-            "seo_requirements": settings["seo_requirements"],
-            "product_name": product.canonical_title,
-            "field_instructions": ai_settings.field_instructions(settings),
-        }
-        system = ai_settings.render(prompt.system_prompt, values)
-        user = ai_settings.render(prompt.user_template, values)
-        if "{field_instructions}" not in prompt.user_template:
-            # Templates saved before the field prompts existed still get them, after the template's own text.
-            user = f"{user}\n\n{values['field_instructions']}"
+        values = await prompt_values(db, product, settings, facts, description)
+        system, user, schema = ai_settings.build_messages(prompt, values, settings)
         model = str(settings["model"])
         temperature = float(settings["temperature"]) if settings.get("send_temperature", True) else None
 
@@ -163,7 +157,7 @@ class AiRunner:
                     system=system,
                     user=user,
                     schema_name="omggamer_product_content",
-                    schema=content_mod.OUTPUT_SCHEMA,
+                    schema=schema,
                     max_output_tokens=max(int(settings["max_output_tokens"]), MIN_OUTPUT_TOKENS),
                     temperature=temperature,
                 )
@@ -174,7 +168,7 @@ class AiRunner:
                         system=system,
                         user=user,
                         schema_name="omggamer_product_content",
-                        schema=content_mod.OUTPUT_SCHEMA,
+                        schema=schema,
                         max_output_tokens=max(int(settings["max_output_tokens"]), MIN_OUTPUT_TOKENS),
                         temperature=None,
                     )
@@ -309,3 +303,20 @@ class AiRunner:
 
 def error_text(exc: BaseException) -> str:
     return "".join(traceback.format_exception_only(exc)).strip()
+
+
+async def prompt_values(
+    db: Any, product: Any, settings: dict[str, Any], facts: dict[str, Any], description: str
+) -> dict[str, Any]:
+    """Placeholder values of the prompt template for one product (also used by the prompt preview)."""
+    categories = await content_mod.category_names(db)
+    return {
+        "facts": json.dumps(facts, ensure_ascii=False, indent=1, default=str),
+        "categories": "\n".join(f"- {c}" for c in categories) or "(no categories defined; return null)",
+        "description": description or "(none)",
+        "language": settings["language"],
+        "brand_voice": settings["brand_voice"],
+        "seo_requirements": settings["seo_requirements"],
+        "product_name": product.canonical_title,
+        "field_instructions": ai_settings.field_instructions(settings),
+    }

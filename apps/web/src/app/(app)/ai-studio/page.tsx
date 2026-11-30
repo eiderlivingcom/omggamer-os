@@ -76,6 +76,7 @@ export default function AiStudioPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -110,6 +111,16 @@ export default function AiStudioPage() {
     await act(async () => {
       await api(`/ai/jobs/${j.id}/cancel`, { method: "POST" });
       return `${j.product_title ?? "The product"} was removed from the queue.`;
+    });
+  }
+
+  async function bulk(action: "remove" | "run" | "queue") {
+    const words = { remove: "Remove", run: "Run now", queue: "Queue again" }[action];
+    if (action === "remove" && !window.confirm(`Remove ${picked.length} products from the AI queue?`)) return;
+    await act(async () => {
+      const r = await api<{ done: number; skipped: number }>("/ai/jobs/bulk", { method: "POST", json: { job_ids: picked, action } });
+      setPicked([]);
+      return `${words}: ${r.done} done${r.skipped ? `, ${r.skipped} skipped (not possible in their current state)` : ""}.`;
     });
   }
 
@@ -231,18 +242,29 @@ export default function AiStudioPage() {
             </select>
           }
         >
+          {write && picked.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm">
+              <span className="font-medium text-brand-800">{picked.length} selected</span>
+              <Button variant="ghost" disabled={busy} onClick={() => bulk("run")}>Run now</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => bulk("queue")}>Queue again</Button>
+              <Button variant="danger" disabled={busy} onClick={() => bulk("remove")}>Remove from queue</Button>
+              <button type="button" className="ml-auto text-xs font-medium text-ink-500 hover:text-ink-900" onClick={() => setPicked([])}>Clear</button>
+            </div>
+          )}
           {!jobs ? <div className="h-32 animate-pulse rounded-lg bg-ink-50" /> : jobs.length === 0 ? <Empty title="No AI jobs yet" /> : (
             <div className="-mx-5 overflow-x-auto">
               <table className="w-full min-w-[820px] text-sm">
                 <thead>
                   <tr className="border-b border-ink-100 text-left text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    {write && <th className="w-10 pl-5 py-2"><input type="checkbox" aria-label="Select all jobs" checked={picked.length > 0 && picked.length === jobs.length} onChange={(e) => setPicked(e.target.checked ? jobs.map((j) => j.id) : [])} /></th>}
                     <th className="px-5 py-2">Product</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Result</th>
                     <th className="px-3 py-2 text-right">Tokens</th><th className="px-3 py-2 text-right">Cost</th><th className="px-3 py-2">When</th><th className="px-5 py-2"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-100">
                   {jobs.map((j) => (
-                    <tr key={j.id}>
+                    <tr key={j.id} className={cx(picked.includes(j.id) && "bg-brand-50/40")}>
+                      {write && <td className="pl-5 py-2"><input type="checkbox" aria-label={`Select ${j.product_title ?? "job"}`} checked={picked.includes(j.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, j.id] : picked.filter((x) => x !== j.id))} /></td>}
                       <td className="px-5 py-2">
                         {j.product_id ? <Link className="font-medium text-ink-900 hover:text-brand-700" href={`/catalogue/${j.product_id}`}>{j.product_title ?? j.product_id}</Link> : "—"}
                         <div className="text-xs text-ink-500">{j.task === "regenerate" ? "Regenerate" : "Generate"} · attempt {j.attempts}</div>
@@ -474,6 +496,7 @@ function Prompts() {
       </Card>
     </div>
     <FieldPrompts />
+    <PromptPreview />
     </div>
   );
 }
@@ -540,6 +563,65 @@ function FieldPrompts() {
           <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save field prompts"}</Button>
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         </form>
+      )}
+    </Card>
+  );
+}
+
+type Preview = { product: string; prompt_version: number; system: string; user: string; field_descriptions: Record<string, string | null> };
+
+/** Exactly what the AI receives for one product: proof that the field prompts are used. */
+function PromptPreview() {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ id: string; canonical_title: string }[]>([]);
+  const [data, setData] = useState<Preview | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (q.trim().length < 2) {
+      setHits([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      api<{ items: { id: string; canonical_title: string }[] }>(`/catalogue/products?q=${encodeURIComponent(q.trim())}&page_size=8`)
+        .then((r) => setHits(r.items ?? []))
+        .catch(() => setHits([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  async function open(id: string) {
+    setErr(null);
+    setHits([]);
+    setQ("");
+    try {
+      setData(await api<Preview>(`/ai/prompt-preview?product_id=${id}`));
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Could not build the preview.");
+    }
+  }
+  return (
+    <Card title="See what the AI receives">
+      <p className="mb-3 text-sm text-ink-500">Pick a product to see the exact messages sent for it. Your field prompts close the system message and override its general rules for that field; each field&apos;s prompt is also attached to that field of the answer.</p>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a product" aria-label="Search a product" className="h-10 w-full rounded-lg border border-ink-200 px-3 text-sm" />
+      {hits.length > 0 && (
+        <ul className="mt-2 divide-y divide-ink-100 rounded-lg border border-ink-100">
+          {hits.map((h) => <li key={h.id}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-ink-50" onClick={() => open(h.id)}>{h.canonical_title}</button></li>)}
+        </ul>
+      )}
+      {err && <div className="mt-3"><Notice tone="bad">{err}</Notice></div>}
+      {data && (
+        <div className="mt-4 space-y-4">
+          <div className="text-sm font-medium text-ink-900">{data.product} · prompt version {data.prompt_version}</div>
+          <div><div className="mb-1 text-xs font-semibold text-ink-700">System message</div><pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-ink-50 p-3 text-xs">{data.system}</pre></div>
+          <div><div className="mb-1 text-xs font-semibold text-ink-700">User message</div><pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-ink-50 p-3 text-xs">{data.user}</pre></div>
+          <div>
+            <div className="mb-1 text-xs font-semibold text-ink-700">Instruction attached to each field of the answer</div>
+            <dl className="divide-y divide-ink-100 rounded-lg border border-ink-100 text-xs">
+              {Object.entries(data.field_descriptions).filter(([, v]) => v).map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[10rem_minmax(0,1fr)] gap-3 px-3 py-2"><dt className="font-mono text-ink-500">{k}</dt><dd className="text-ink-900">{v}</dd></div>
+              ))}
+            </dl>
+          </div>
+        </div>
       )}
     </Card>
   );

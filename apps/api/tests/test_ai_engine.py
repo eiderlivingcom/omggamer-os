@@ -209,8 +209,8 @@ async def test_store_sections_and_focus_keyword(fake: FakeOpenAI) -> None:
     assert c.sections["delivery_note"] == "Instant, by email and dashboard"
     assert any("system requirements" in f for f in c.review_flags)
     assert any("Metacritic" in f for f in c.review_flags)
-    user = fake.requests[0]["messages"][1]["content"]
-    assert "Instructions for each field of your JSON answer" in user and "- activation_steps:" in user
+    system = fake.requests[0]["messages"][0]["content"]
+    assert "Field instructions" in system and "- activation_steps:" in system
     schema = fake.requests[0]["response_format"]["json_schema"]["schema"]
     assert set(schema["required"]) >= {"focus_keyword", "activation_steps", "metacritic_score"}
 
@@ -234,7 +234,19 @@ async def test_field_prompts_api_and_version(
     pid = await seed()
     jid = await job_for(pid)
     assert (await run().run(jid)).state == "done"
-    assert "- activation_steps: Exactly 3 steps." in fake.requests[-1]["messages"][1]["content"]
+    req = fake.requests[-1]
+    # The field prompt closes the system message (overriding general rules) and describes the field itself.
+    assert "- activation_steps: Exactly 3 steps." in req["messages"][0]["content"]
+    assert req["messages"][0]["content"].index("Field instructions") > req["messages"][0]["content"].index(
+        "Rules"
+    )
+    schema = req["response_format"]["json_schema"]["schema"]
+    assert schema["properties"]["activation_steps"]["description"] == "Exactly 3 steps."
+    preview = (await client.get(f"/api/v1/ai/prompt-preview?product_id={pid}")).json()
+    assert (
+        "Exactly 3 steps." in preview["system"]
+        and preview["field_descriptions"]["activation_steps"] == "Exactly 3 steps."
+    )
 
 
 async def test_invented_facts_are_flagged(fake: FakeOpenAI) -> None:
@@ -495,3 +507,26 @@ async def test_remove_a_product_from_the_queue(client: AsyncClient, make_user: M
     assert (await run().run(jid)).state == "stopped"  # the worker skips it
     assert (await client.post(f"/api/v1/ai/jobs/{jid}/cancel")).status_code == 409
     assert (await client.post(f"/api/v1/ai/jobs/{uuid.uuid4()}/cancel")).status_code == 404
+
+
+async def test_bulk_remove_run_and_queue_again(
+    client: AsyncClient, make_user: MakeUser, fake: FakeOpenAI
+) -> None:
+    await make_user()
+    await login(client)
+    pid = await seed()
+    a, b = await job_for(pid), await job_for(pid, "regenerate")
+    r = await client.post("/api/v1/ai/jobs/bulk", json={"job_ids": [str(a), str(b)], "action": "remove"})
+    assert r.status_code == 200 and r.json()["done"] == 2
+    assert (await load(AiJob, a)).status == "cancelled"
+    # Queue again: one new job for the product (not one per old job).
+    r = await client.post("/api/v1/ai/jobs/bulk", json={"job_ids": [str(a), str(b)], "action": "queue"})
+    assert r.json()["done"] == 1
+    async with get_sessionmaker()() as db:
+        queued = list((await db.execute(select(AiJob).where(AiJob.status == "queued"))).scalars())
+    assert len(queued) == 1 and queued[0].task == "regenerate"
+    r = await client.post("/api/v1/ai/jobs/bulk", json={"job_ids": [str(queued[0].id)], "action": "run"})
+    assert r.json()["done"] == 1
+    assert (
+        await client.post("/api/v1/ai/jobs/bulk", json={"job_ids": [str(a)], "action": "nope"})
+    ).status_code == 422
