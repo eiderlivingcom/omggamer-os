@@ -5,9 +5,10 @@
  *              the slides before and after it show as tall cards on either side, and a click on one brings it to
  *              the middle. It reuses the existing hero slides (and banners from OMGGamer OS) and the existing
  *              slider script (autoplay, arrows, dots, swipe); this only lays the slides out around the active one.
- *              The PRO and first-order cards are not shown on the home page. Trending games are added as slides
- *              (OMGGamer OS "best" home section, else the best-selling in-stock games), after the hero's own slides.
- * Version: 1.1.0
+ *              The PRO and first-order cards are not shown on the home page. Big current games are added as slides
+ *              (a curated list matched to in-stock base games, then best sellers), after the hero's own slides; the
+ *              carousel shows the current slide and two on each side.
+ * Version: 1.2.0
  */
 
 if (!defined('ABSPATH')) {
@@ -30,6 +31,7 @@ html body #omg-hero #omg-hero-main{height:auto!important}
 html body #omg-hs.omg-cf{display:flex!important;gap:14px;height:460px;min-height:0;background:transparent!important;border-radius:0!important;overflow:hidden;padding:0 0 34px!important;isolation:isolate}
 html body #omg-hs.omg-cf .omg-hs-slide{position:relative!important;inset:auto!important;flex:0.55 1 0;min-width:0;height:100%;padding:36px 40px!important;border-radius:22px;overflow:hidden;opacity:1!important;visibility:visible!important;transform:none!important;transition:flex-grow .6s cubic-bezier(.2,.7,.2,1),filter .4s ease!important;cursor:pointer;filter:saturate(.85) brightness(.75)}
 html body #omg-hs.omg-cf .omg-hs-slide.is-near{flex-grow:1.6}
+html body #omg-hs.omg-cf .omg-hs-slide.is-out{display:none!important}
 html body #omg-hs.omg-cf .omg-hs-slide.is-on{flex-grow:5.2;filter:none;cursor:default}
 html body #omg-hs.omg-cf .omg-hs-slide:not(.is-on):hover{filter:saturate(1) brightness(.92)}
 html body #omg-hs.omg-cf .omg-hs-art img{object-position:center}
@@ -84,6 +86,7 @@ add_action('wp_footer', static function (): void {
         s.style.order = String(rel + n);
         s.classList.toggle('is-near', Math.abs(rel) === 1);
         s.classList.toggle('is-far', Math.abs(rel) > 1);
+        s.classList.toggle('is-out', Math.abs(rel) > 2);
       });
     }
     layout();
@@ -121,14 +124,44 @@ final class OMG_Hero_Trending
         ob_start([__CLASS__, 'inject']);
     }
 
+    /** Big current games, in this order; the first in-stock base game found for each becomes a slide. */
+    private const TRENDING = [
+        'ARC Raiders', 'EA SPORTS FC 26', 'Battlefield 6', 'Call of Duty', 'Black Myth', 'Elden Ring',
+        'Football Manager', 'Monster Hunter', 'Red Dead Redemption 2', 'Cyberpunk 2077', 'Hogwarts Legacy',
+        'Minecraft', 'Forza Horizon', 'Assassin',
+    ];
+
+    private static function not_base_game(string $name): bool
+    {
+        return (bool) preg_match('/\b(DLC|soundtrack|season pass|points|coins|currency|gift card|upgrade|pack|expansion|bundle|demo)\b/i', $name);
+    }
+
     private static function games(): array
     {
-        $ids = function_exists('omg_home_section') ? omg_home_section('best') : [];
-        if (!$ids) {
-            $ids = wc_get_products([
-                'status' => 'publish', 'limit' => 30, 'stock_status' => 'instock', 'orderby' => 'popularity',
-                'order' => 'DESC', 'return' => 'ids', 'category' => ['game-keys'],
-            ]);
+        $cached = get_transient('omg_hero_trending_v1');
+        if (is_array($cached)) {
+            $ids = $cached;
+        } else {
+            $ids = [];
+            foreach (self::TRENDING as $kw) {
+                foreach (wc_get_products(['status' => 'publish', 'limit' => 6, 's' => $kw, 'stock_status' => 'instock', 'orderby' => 'popularity', 'order' => 'DESC', 'return' => 'objects']) as $p) {
+                    if (stripos($p->get_name(), $kw) !== false && !self::not_base_game($p->get_name())) {
+                        $ids[] = $p->get_id();
+                        break;
+                    }
+                }
+                if (count($ids) >= self::MAX) {
+                    break;
+                }
+            }
+            if (count($ids) < self::MAX) { // top up with best sellers
+                foreach (wc_get_products(['status' => 'publish', 'limit' => 30, 'stock_status' => 'instock', 'orderby' => 'popularity', 'order' => 'DESC', 'return' => 'objects', 'category' => ['game-keys']]) as $p) {
+                    if (!self::not_base_game($p->get_name()) && !in_array($p->get_id(), $ids, true)) {
+                        $ids[] = $p->get_id();
+                    }
+                }
+            }
+            set_transient('omg_hero_trending_v1', $ids, HOUR_IN_SECONDS);
         }
         $out = [];
         $seen = [];
