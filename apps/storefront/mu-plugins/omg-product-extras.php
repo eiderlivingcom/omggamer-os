@@ -3,7 +3,7 @@
  * Plugin Name: OMGGamer product page extras
  * Description: FAQ tab from the OMGGamer OS AI content (meta omg_faq, with FAQPage structured data), the star
  *              rating shown above the offer badges on game keys and accounts, and a dark "Write a review" button.
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 
 if (!defined('ABSPATH')) {
@@ -108,11 +108,21 @@ html body #omg-dg #omg-dg-faq-pane .omg-faq-item summary:focus-visible{outline:2
       menu.appendChild(t); content.appendChild(p);
     }
   }
-  <?php if (in_array($type, self::RATING_FIRST, true)) : ?>
-  // Game keys and accounts: the star rating sits above the offer badges.
-  var rating = document.getElementById('omg-dg-rating-slot'), pills = document.getElementById('omg-dg-pills');
-  if (rating && pills && pills.parentNode) { pills.parentNode.insertBefore(rating, pills); rating.classList.add('omg-rating-first'); }
-  <?php endif; ?>
+  // Game keys and accounts: the star rating sits above the offer badges. Known from the OS product type, else
+  // from the page's own "Type" fact (filled in by the page script, so checked again once the page has loaded).
+  var osType = <?php echo wp_json_encode($type); ?>, first = <?php echo wp_json_encode(self::RATING_FIRST); ?>;
+  function ratingFirst(){
+    var rating = document.getElementById('omg-dg-rating-slot'), pills = document.getElementById('omg-dg-pills');
+    if (!rating || !pills || !pills.parentNode || rating.classList.contains('omg-rating-first')) return;
+    var ty = document.getElementById('omg-dg-spec-type');
+    var txt = ty ? ((ty.querySelector('.omg-dg-spec-v') || ty).textContent || '').toLowerCase() : '';
+    var ok = osType ? first.indexOf(osType) !== -1 : (/key|account/.test(txt) && !/gift/.test(txt));
+    if (!ok) return;
+    pills.parentNode.insertBefore(rating, pills); rating.classList.add('omg-rating-first');
+  }
+  ratingFirst();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ratingFirst);
+  window.addEventListener('load', ratingFirst);
 })();
 </script>
         <?php
