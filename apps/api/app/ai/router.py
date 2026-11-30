@@ -26,7 +26,7 @@ def _now() -> datetime:
 
 
 class AiSettingsIn(BaseModel):
-    provider: Literal["openai", "omniroute"] | None = None
+    provider: Literal["openai", "omniroute", "gemini"] | None = None
     base_url: str | None = Field(default=None, max_length=300, pattern=r"^(https://\S+)?$")
     json_mode: Literal["auto", "schema", "json_object"] | None = None
     model: str | None = Field(default=None, min_length=1, max_length=80)
@@ -45,7 +45,7 @@ class AiSettingsIn(BaseModel):
 
 class KeyIn(BaseModel):
     api_key: str = Field(min_length=20, max_length=500)
-    provider: Literal["openai", "omniroute"] | None = None
+    provider: Literal["openai", "omniroute", "gemini"] | None = None
 
 
 class CredentialOut(BaseModel):
@@ -207,7 +207,7 @@ async def put_settings(
     return {k: v for k, v in s.items() if k != "paused"}
 
 
-Provider = Literal["openai", "omniroute"]
+Provider = Literal["openai", "omniroute", "gemini"]
 
 
 @router.get("/credentials", response_model=CredentialOut)

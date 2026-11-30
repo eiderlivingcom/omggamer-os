@@ -90,7 +90,7 @@ function ConnectionRow({ code, hint, c, active, onSaved }: { code: string; hint:
 
 type AiCred = { provider: string; label: string; configured: boolean; status: string; last_checked_at: string | null; last_error: string | null };
 
-function AiKeyCard({ provider, title, placeholder, note }: { provider: "openai" | "omniroute"; title: string; placeholder: string; note: string }) {
+function AiKeyCard({ provider, title, placeholder, note }: { provider: "openai" | "omniroute" | "gemini"; title: string; placeholder: string; note: string }) {
   const [cred, setCred] = useState<AiCred | null>(null);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -216,6 +216,7 @@ export default function CredentialsPage() {
       <div className="min-w-0 space-y-6">
       {SUPPLIERS.map((sp) => <SupplierCard key={sp.code} {...sp} />)}
       <AiKeyCard provider="openai" title="OpenAI" placeholder="sk-…" note="Used by AI Studio when the provider is OpenAI. Model, limits and costs are set in AI Studio → Settings." />
+      <AiKeyCard provider="gemini" title="Google AI Studio (Gemini)" placeholder="Key from aistudio.google.com → Get API key" note="Used by AI Studio when the provider is Google AI Studio. Create the key at aistudio.google.com; the Google project needs billing or credits. Choose the model in AI Studio → Settings." />
       <AiKeyCard provider="omniroute" title="OmniRoute (free models)" placeholder="Key from OmniRoute → API Keys" note="Used by AI Studio when the provider is OmniRoute. Create the key in the OmniRoute dashboard under API Keys; choose the provider and model in AI Studio → Settings." />
       </div>
       <Card title="How keys are stored">

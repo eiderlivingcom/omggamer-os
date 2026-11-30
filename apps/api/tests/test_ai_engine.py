@@ -538,3 +538,36 @@ async def test_bulk_remove_run_and_queue_again(
     assert (
         await client.post("/api/v1/ai/jobs/bulk", json={"job_ids": [str(a)], "action": "nope"})
     ).status_code == 422
+
+
+def test_gemini_provider_and_out_of_credit_error() -> None:
+    """Google AI Studio is an OpenAI-compatible provider; its 402 (credits used up) is a quota error."""
+    assert ai_settings.base_url_of({"provider": "gemini"}).endswith("/v1beta/openai")
+    body = [
+        {
+            "error": {
+                "code": 402,
+                "message": "Your prepayment credits are depleted.",
+                "status": "RESOURCE_EXHAUSTED",
+            }
+        }
+    ]
+    msg, code = openai_client._error_message(httpx.Response(402, json=body))
+    assert msg == "Your prepayment credits are depleted." and code == 402
+
+    async def go() -> None:
+        client = openai_client.OpenAIClient(
+            "AQ.test-key-0000000000000000",
+            base_url=ai_settings.PROVIDERS["gemini"]["base_url"],
+            label="Google AI Studio (Gemini)",
+            transport=httpx.MockTransport(lambda req: httpx.Response(402, json=body)),
+        )
+        try:
+            with pytest.raises(openai_client.AiQuotaError, match="no remaining quota"):
+                await client._post("/chat/completions", {"model": "gemini-2.5-flash"})
+        finally:
+            await client.aclose()
+
+    import asyncio
+
+    asyncio.run(go())

@@ -6,7 +6,7 @@ import { Button, Card, Empty, Notice, PageHeader, Pill, Stat, cx, fmtDate } from
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
-type Provider = "openai" | "omniroute";
+type Provider = "openai" | "omniroute" | "gemini";
 type Settings = {
   provider: Provider;
   base_url: string;
@@ -145,7 +145,7 @@ export default function AiStudioPage() {
     <>
       <PageHeader
         title="AI Studio"
-        description="Generates OMGGamer product copy from supplier facts with the AI provider chosen in Settings (OpenAI, or free models through OmniRoute). Original supplier data is never changed, and every result waits for approval."
+        description="Generates OMGGamer product copy from supplier facts with the AI provider chosen in Settings (OpenAI, Google AI Studio, or free models through OmniRoute). Original supplier data is never changed, and every result waits for approval."
         actions={ov && <Pill tone={ov.paused ? "warn" : ov.key.status === "connected" ? "ok" : "muted"}>{ov.paused ? "Paused" : ov.key.configured ? `${ov.key.label} · ${ov.settings.model}` : `No ${ov.key.label} key`}</Pill>}
       />
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
@@ -335,6 +335,12 @@ const PROVIDERS: Record<Provider, { label: string; base_url: string; model: stri
     base_url: "https://omniroute.1wp.site/v1",
     model: "free-stack",
     modelHint: "A combo name from OmniRoute → Combos (free-stack falls back between its Gemini models), or one model such as gemini/gemini-3.8-flash.",
+  },
+  gemini: {
+    label: "Google AI Studio (Gemini)",
+    base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+    model: "gemini-2.5-flash",
+    modelHint: "A Gemini model id from aistudio.google.com, e.g. gemini-2.5-flash, gemini-2.5-pro or gemini-3.8-flash. Gemini thinks before answering and that counts toward Maximum output tokens: use 8000 or more.",
   },
 };
 

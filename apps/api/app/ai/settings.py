@@ -19,6 +19,12 @@ PROVIDER = "openai"  # the original provider; kept as the default
 PROVIDERS: dict[str, dict[str, str]] = {
     "openai": {"label": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
     "omniroute": {"label": "OmniRoute", "base_url": "https://omniroute.1wp.site/v1", "model": "free-stack"},
+    # Google AI Studio key (aistudio.google.com), through Gemini's OpenAI-compatible endpoint.
+    "gemini": {
+        "label": "Google AI Studio (Gemini)",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-2.5-flash",
+    },
 }
 
 DEFAULTS: dict[str, Any] = {

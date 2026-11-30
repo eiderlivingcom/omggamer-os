@@ -64,7 +64,12 @@ class Completion:
 
 def _error_message(r: httpx.Response) -> tuple[str, str | None]:
     try:
-        err = r.json().get("error") or {}
+        body = r.json()
+        if isinstance(body, list):  # Gemini's OpenAI-compatible endpoint wraps the error in a list
+            body = body[0] if body and isinstance(body[0], dict) else {}
+        err = (body.get("error") or {}) if isinstance(body, dict) else {}
+        if not isinstance(err, dict):
+            err = {"message": str(err)}
         return str(err.get("message") or r.text[:300]), err.get("code") or err.get("type")
     except ValueError:
         return r.text[:300], None
@@ -148,7 +153,8 @@ class OpenAIClient:
                 msg, code = _error_message(r)
                 if r.status_code == 401:
                     raise AiAuthError(f"{self.label} refused the API key: {msg}")
-                if r.status_code == 429 and code == "insufficient_quota":
+                if r.status_code == 402 or (r.status_code == 429 and code == "insufficient_quota"):
+                    # 402: no credit left (e.g. Google AI Studio "prepayment credits are depleted").
                     raise AiQuotaError(f"{self.label} account has no remaining quota: {msg}")
                 if r.status_code == 429:
                     wait = _cooldown_seconds(r)
