@@ -70,8 +70,8 @@ class PromptOut(BaseModel):
 
 
 class PromptIn(BaseModel):
-    system_prompt: str = Field(min_length=50, max_length=20000)
-    user_template: str = Field(min_length=20, max_length=20000)
+    system_prompt: str = Field(min_length=50, max_length=50000)
+    user_template: str = Field(min_length=20, max_length=50000)
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -308,6 +308,9 @@ class FieldPromptOut(BaseModel):
     customised: bool
 
 
+FIELD_PROMPT_MAX = 50000
+
+
 class FieldPromptsIn(BaseModel):
     # key -> prompt; an empty prompt goes back to the default.
     prompts: dict[str, str] = Field(default_factory=dict)
@@ -340,8 +343,15 @@ async def put_field_prompts(
         raise AppError(422, "unknown_field", f"Unknown fields: {', '.join(sorted(unknown))}")
     defaults = {f["key"]: f["default"] for f in ai_settings.FIELD_PROMPTS}
     saved: dict[str, str] = {}
+    too_long = sorted(k for k, t in body.prompts.items() if len((t or "").strip()) > FIELD_PROMPT_MAX)
+    if too_long:
+        raise AppError(
+            422,
+            "prompt_too_long",
+            f"Field prompts can be up to {FIELD_PROMPT_MAX:,} characters. Too long: {', '.join(too_long)}",
+        )
     for key, text in body.prompts.items():
-        text = (text or "").strip()[:2000]
+        text = (text or "").strip()
         if text and text != defaults[key]:
             saved[key] = text
     await ai_settings.save_settings(db, {"field_prompts": saved}, actor.id)

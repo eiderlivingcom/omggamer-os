@@ -503,6 +503,8 @@ function Prompts() {
 
 type FieldPrompt = { key: string; label: string; where: string; prompt: string; default: string; customised: boolean };
 
+const FIELD_PROMPT_MAX = 50000;
+
 /** One prompt per field of the AI answer: the copy, the store page sections and Rank Math SEO. */
 function FieldPrompts() {
   const [rows, setRows] = useState<FieldPrompt[] | null>(null);
@@ -553,11 +555,15 @@ function FieldPrompts() {
                 )}
               </span>
               <textarea
-                rows={2}
+                rows={Math.min(24, Math.max(3, (draft[f.key] ?? "").split("\n").length + Math.ceil((draft[f.key] ?? "").length / 140)))}
+                maxLength={FIELD_PROMPT_MAX}
                 value={draft[f.key] ?? ""}
                 onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
-                className="mt-1 w-full rounded-md border border-ink-200 p-2 text-[13px] font-normal"
+                className="mt-1 w-full resize-y rounded-md border border-ink-200 p-2 text-[13px] font-normal"
               />
+              <span className={`mt-1 block text-right text-[11px] font-normal ${(draft[f.key] ?? "").length > FIELD_PROMPT_MAX * 0.9 ? "text-amber-700" : "text-ink-500"}`}>
+                {(draft[f.key] ?? "").length.toLocaleString()} / {FIELD_PROMPT_MAX.toLocaleString()} characters
+              </span>
             </label>
           ))}
           <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save field prompts"}</Button>

@@ -231,6 +231,14 @@ async def test_field_prompts_api_and_version(
     rows = {f["key"]: f for f in r.json()}
     assert rows["activation_steps"]["prompt"] == "Exactly 3 steps." and rows["activation_steps"]["customised"]
     assert (await client.put("/api/v1/ai/field-prompts", json={"prompts": {"nope": "x"}})).status_code == 422
+    # A long master prompt is kept whole; only past the ceiling is it refused (never silently cut).
+    master = "Write the description like this. " * 300  # about 9,900 characters
+    r = await client.put("/api/v1/ai/field-prompts", json={"prompts": {"long_description": master}})
+    assert r.status_code == 200
+    assert {f["key"]: f for f in r.json()}["long_description"]["prompt"] == master.strip()
+    r = await client.put("/api/v1/ai/field-prompts", json={"prompts": {"long_description": "x" * 50001}})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "prompt_too_long"
+    await client.put("/api/v1/ai/field-prompts", json={"prompts": {"activation_steps": "Exactly 3 steps."}})
     pid = await seed()
     jid = await job_for(pid)
     assert (await run().run(jid)).state == "done"
