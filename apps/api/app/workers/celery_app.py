@@ -9,7 +9,7 @@ import redis as redis_sync
 from celery import Celery, Task
 from celery.schedules import crontab
 from celery.signals import beat_init, worker_ready
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -108,9 +108,40 @@ def _beat(key: str) -> None:
         time.sleep(20)
 
 
+def recover_ai_jobs() -> int:
+    """A (re)started worker runs nothing yet: AI jobs still marked running were cut off by the restart (e.g. a
+    deploy). Put them back in the queue, free their concurrency slots and send them again, instead of waiting
+    for the 15-minute watchdog. There is one worker container, so nothing else can be running them."""
+    from app.ai.queue import enqueue
+    from app.ai.runner import SLOTS_KEY
+    from app.db.models import AiJob
+
+    with Session(sync_engine()) as s:
+        ids = list(
+            s.execute(
+                update(AiJob)
+                .where(AiJob.status == "running")
+                .values(
+                    status="queued", error_message="Restarted: the worker was restarted while writing this."
+                )
+                .returning(AiJob.id)
+            ).scalars()
+        )
+        s.commit()
+    redis_sync.Redis.from_url(settings.redis_url).delete(SLOTS_KEY)
+    if ids:
+        enqueue(ids)
+        log.warning("ai_jobs_recovered_on_start", jobs=len(ids))
+    return len(ids)
+
+
 @worker_ready.connect  # type: ignore[misc]
 def _worker_ready(**_: Any) -> None:
     threading.Thread(target=_beat, args=(WORKER_HEARTBEAT_KEY,), daemon=True).start()
+    try:
+        recover_ai_jobs()
+    except Exception:
+        log.exception("ai_jobs_recover_failed")
 
 
 @beat_init.connect  # type: ignore[misc]

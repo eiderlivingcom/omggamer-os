@@ -67,6 +67,8 @@ services:
     volumes:
       - mediastage:/data/media-stage
     command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "default,imports,ai,publish", "--concurrency", "4", "-l", "info"]
+    # On a deploy, let running jobs (AI writes take up to ~2 minutes) finish instead of being cut off.
+    stop_grace_period: 150s
     depends_on:
       api: { condition: service_healthy }
 

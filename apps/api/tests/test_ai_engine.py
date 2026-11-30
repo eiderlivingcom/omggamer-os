@@ -6,6 +6,7 @@ choices[0].message.content, usage.prompt_tokens/completion_tokens). Test scaffol
 
 import json
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -646,3 +647,20 @@ async def test_resume_and_provider_switch_clear_quota_wait(
     assert r.status_code == 200 and r.json()["model"] == "gemini-3.8-flash"
     async with get_sessionmaker()() as db:
         assert ai_settings.cooldown_left(await ai_settings.get_settings(db)) == 0
+
+
+async def test_worker_start_recovers_cut_off_jobs(queued: list[uuid.UUID]) -> None:
+    """Jobs left "running" by a restart (a deploy) go straight back to the queue when the worker starts."""
+    from app.workers import celery_app as worker
+
+    pid = await seed()
+    jid = await job_for(pid)
+    async with get_sessionmaker()() as db:
+        await db.execute(
+            update(AiJob).where(AiJob.id == jid).values(status="running", started_at=datetime.now(UTC))
+        )
+        await db.commit()
+    import asyncio
+
+    assert await asyncio.to_thread(worker.recover_ai_jobs) == 1
+    assert (await load(AiJob, jid)).status == "queued" and jid in queued
