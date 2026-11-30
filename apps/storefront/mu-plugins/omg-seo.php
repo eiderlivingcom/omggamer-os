@@ -480,6 +480,10 @@ final class OMG_SEO
         if (is_search() || $thin || (self::is_archive() && $noise)) {
             $robots['index'] = 'noindex';
             $robots['follow'] = 'follow';
+        }        elseif (is_tax('pa_languages')) {
+            // Language pages with enough games are real landing pages (Rank Math marks attribute archives noindex).
+            $robots['index'] = 'index';
+            $robots['follow'] = 'follow';
         }
         return $robots;
     }
@@ -492,6 +496,9 @@ final class OMG_SEO
 
     public static function sitemap_taxonomy($exclude, $type)
     {
+        if ($type === 'pa_languages') {
+            return false; // small language pages are dropped one by one in sitemap_entry()
+        }
         return in_array($type, self::THIN_TAX, true) ? true : $exclude;
     }
 

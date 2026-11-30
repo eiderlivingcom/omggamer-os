@@ -5,7 +5,7 @@
  *              symbols: the platform's own logo (the .omg-pf badges from "OMGGamer platform icons": PlayStation,
  *              Xbox, Steam, Nintendo, Epic…), an icon for the product type (key, account, gift card, top-up,
  *              subscription) and a yellow bolt when delivery is instant. Genre chips follow the dark theme; empty chips are hidden.
- * Version: 1.1.0
+ * Version: 1.1.1
  */
 
 if (!defined('ABSPATH')) {
@@ -93,8 +93,10 @@ html body #omg-dg .omg-dg-spec .omg-spec-pf[data-pf="steam"],html body #omg-dg .
         row.innerHTML = '<p class="brxe-text-basic omg-dg-spec-k">Languages</p><p class="brxe-text-basic omg-dg-spec-v"></p>';
         row.querySelector('.omg-dg-spec-v').innerHTML = names.map(link).join(', ');
         var genre = document.getElementById('omg-dg-spec-genre');
-        var after = genre && genre.nextElementSibling; // same column as Genre, one row lower
-        if (after && after.nextSibling) { specs.insertBefore(row, after.nextSibling); } else { specs.appendChild(row); }
+        if (genre) { specs.insertBefore(row, genre.nextSibling); } else { specs.appendChild(row); }
+        // Two-column layout: directly under Genre (right column); the grid fills the gap left of it.
+        var gc = getComputedStyle(specs).gridTemplateColumns.split(' ').filter(Boolean).length;
+        if (genre && gc === 2) { row.style.gridColumn = getComputedStyle(genre).gridColumnStart === '1' ? '1' : '2'; specs.style.gridAutoFlow = 'row dense'; if (genre.offsetLeft < specs.clientWidth / 2) { row.style.gridColumn = '1'; } else { row.style.gridColumn = '2'; } }
         lg.classList.add('omg-moved');
       }
     }
