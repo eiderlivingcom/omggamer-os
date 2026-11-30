@@ -655,3 +655,83 @@ async def test_new_listing_gets_seo_named_images_then_copies_are_removed(
     assert "hades-2026-pc-steam-key-cover-art.jpg" in seen
     # Published: the renamed copies are gone from OS.
     assert not (tmp_path / str(pid)).exists()
+
+
+async def test_never_listed_out_of_stock_game_is_published_as_a_preorder(
+    client: AsyncClient, make_user: MakeUser, store: FakeStore, queued: list[uuid.UUID]
+) -> None:
+    """0 stock at every supplier and never on the store: the last supplier price (through the pricing rule)
+    becomes the pre-order price, and the game is published for a 10% deposit instead of being skipped."""
+    from app.db.models import SupplierOffer
+
+    await make_user()
+    await login(client)
+    pid = await seed()
+    async with get_sessionmaker()() as db:
+        for o in (await db.execute(select(SupplierOffer))).scalars():
+            o.available_quantity = 0
+            o.availability_status = "out_of_stock"
+        await db.commit()
+    await connect(client, store)
+    await client.post(
+        "/api/v1/catalogue/products/bulk", json={"action": "publish", "product_ids": [str(pid)]}
+    )
+    assert (await publisher().run(queued[0])).state == "done"
+    variants = store.products[str(pid)]["body"]["variants"]
+    assert all(v["in_stock"] is False and v["regular_price"] is None for v in variants)
+    # Last supplier prices 10.00 and 15.00 + 20% (12.00, 18.00), rounded up to .99.
+    assert sorted(v["preorder_price"] for v in variants) == ["12.99", "18.99"]
+
+
+async def test_new_approved_content_replaces_a_live_products_texts_but_not_its_title(
+    client: AsyncClient, make_user: MakeUser, store: FakeStore, queued: list[uuid.UUID]
+) -> None:
+    await make_user()
+    await login(client)
+    pid = await seed()
+    await connect(client, store)
+    await client.post(
+        "/api/v1/catalogue/products/bulk", json={"action": "publish", "product_ids": [str(pid)]}
+    )
+    assert (await publisher().run(queued[0])).state == "done"
+    first = store.products[str(pid)]["body"]
+    assert "replace_content" not in first  # a new product takes everything anyway
+
+    # A price-only change keeps the store's content.
+    async with get_sessionmaker()() as db:
+        for r in (await db.execute(select(PricingRule))).scalars():
+            r.markup_percent = Decimal("30")
+        await db.commit()
+    await client.post(
+        "/api/v1/catalogue/products/bulk", json={"action": "publish", "product_ids": [str(pid)]}
+    )
+    assert (await publisher().run(queued[1])).state == "done"
+    assert "replace_content" not in store.products[str(pid)]["body"]
+
+    # A newer approved content version replaces the texts (the title stays).
+    async with get_sessionmaker()() as db:
+        old = (
+            await db.execute(select(ProductContent).where(ProductContent.is_current.is_(True)))
+        ).scalar_one()
+        old.is_current = False
+        old.content_status = "superseded"
+        db.add(
+            ProductContent(
+                product_id=pid,
+                version=2,
+                title="Hades - New Title",
+                short_description="New short.",
+                long_description="## About\n\nNew text.",
+                content_status="approved",
+                sections={"faq": [{"q": "Is it global?", "a": "Yes."}]},
+            )
+        )
+        await db.commit()
+    await client.post(
+        "/api/v1/catalogue/products/bulk", json={"action": "publish", "product_ids": [str(pid)]}
+    )
+    assert (await publisher().run(queued[2])).state == "done"
+    body = store.products[str(pid)]["body"]
+    assert body["replace_content"] is True and body["keep_title"] is True
+    assert body["description"] == "<h2>About</h2><p>New text.</p>"
+    assert body["content_meta"]["omg_faq"] == '[{"q": "Is it global?", "a": "Yes."}]'

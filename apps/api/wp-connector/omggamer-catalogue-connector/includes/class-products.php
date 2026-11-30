@@ -90,7 +90,10 @@ class OMG_Connector_Products
             return new WP_Error('omg_load_failed', 'Could not load the WooCommerce product.', ['status' => 500]);
         }
 
-        $product->set_name(wp_strip_all_tags((string) $p['name']));
+        // keep_title: new content for a live product replaces its texts, not the title it is known by.
+        if (!($id && !empty($p['keep_title']))) {
+            $product->set_name(wp_strip_all_tags((string) $p['name']));
+        }
         if (array_key_exists('description', $p)) {
             $product->set_description(wp_kses_post((string) $p['description']));
         }

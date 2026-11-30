@@ -342,10 +342,15 @@ async def build_payload(
             StorefrontProductMapping.listing == listing,
         )
     )
-    if status == "publish" and not in_stock and listed is None:
-        # A game nobody can supply is never put live on the store.
-        raise PublishError("This game has 0 offers in stock from any supplier, so it was not published.")
-    if status == "publish" and not any(p.selling_price is not None for p in prices.values()):
+    # Out of stock everywhere: published as a pre-order (10% deposit) when an option has a pre-order price.
+    bookable = any(preorder_price(prices.get(v.id), product.preorder_enabled) for v in variants)
+    if status == "publish" and not in_stock and listed is None and not bookable:
+        # A game nobody can supply, with no price to take pre-orders at, is never put live on the store.
+        raise PublishError(
+            "This game has 0 offers in stock from any supplier and no earlier price to take pre-orders at, "
+            "so it was not published."
+        )
+    if status == "publish" and not bookable and not any(p.selling_price is not None for p in prices.values()):
         raise PublishError(
             "No variant has a selling price. Add a pricing rule (Pricing) and make sure an offer is in stock."
         )
@@ -496,6 +501,8 @@ async def build_payload(
             },
         },
         "seo": seo_payload(content),
+        # Which approved content version this is (the runner decides whether a live product takes it).
+        "content_version": str(content.id) if content else "",
         # Store page sections, in the meta keys the product page and its editor read. Sent only when the
         # content has them (content written before sections existed leaves the store's sections alone).
         **({"content_meta": section_meta(content.sections)} if content and content.sections else {}),
@@ -603,6 +610,16 @@ class Publisher:
                     )
                     continue
 
+                content_version = str(payload.get("content_version") or "")
+                if (
+                    mapping is not None
+                    and content_version
+                    and str(mapping.pushed_content_id or "") != content_version
+                ):
+                    # A newer approved content version than the live product has: it replaces the store's
+                    # texts, SEO and sections (otherwise a live product only takes prices and stock).
+                    payload["replace_content"] = True
+                    payload["keep_title"] = True  # existing products keep the title they are known by
                 if mapping is None or mapping.sync_status != "synced":
                     # A new listing gets the images under their SEO names, served from OS for this run only.
                     payload["images"] = await media_staging.stage_images(product.id, payload["images"])
@@ -628,6 +645,7 @@ class Publisher:
                     "last_hash": digest,
                     "last_error": None,
                     "variant_map": {str(k): v for k, v in (result.get("variations") or {}).items()},
+                    "pushed_content_id": uuid.UUID(content_version) if content_version else None,
                 }
                 stmt = pg_insert(StorefrontProductMapping).values(
                     storefront_id=sf.id, product_id=product.id, listing=listing, **values

@@ -180,8 +180,11 @@ class BulkService:
             await self._approve(p, body)
         if p.product_status not in ("approved", "published", "unpublished"):
             return "not_approved"
-        if not await self._has_offers(p.id):
-            return "no_offers_in_stock"  # never put live without something to sell
+        if not await self._has_offers(p.id) and not (
+            p.preorder_enabled and await self._has_offers(p.id, any_stock=True)
+        ):
+            # Never put live without something to sell, or a supplier price to take pre-orders at.
+            return "no_offers_in_stock"
         sf = await default_storefront(self.db, body.storefront)
         busy = await self.db.scalar(
             select(PublishingQueueItem.id)
@@ -208,19 +211,17 @@ class BulkService:
         self.publish_ids.append(item.id)
         return "changed"
 
-    async def _has_offers(self, product_id: uuid.UUID) -> bool:
-        return bool(
-            await self.db.scalar(
-                select(
-                    exists().where(
-                        SupplierOffer.variant_id == ProductVariant.id,
-                        ProductVariant.product_id == product_id,
-                        SupplierOffer.availability_status.in_(("in_stock", "preorder")),
-                        SupplierOffer.available_quantity > 0,
-                    )
-                )
-            )
-        )
+    async def _has_offers(self, product_id: uuid.UUID, any_stock: bool = False) -> bool:
+        """An offer in stock; with any_stock, any supplier offer with a price (for a pre-order)."""
+        conds = [SupplierOffer.variant_id == ProductVariant.id, ProductVariant.product_id == product_id]
+        if any_stock:
+            conds.append(SupplierOffer.supplier_price > 0)
+        else:
+            conds += [
+                SupplierOffer.availability_status.in_(("in_stock", "preorder")),
+                SupplierOffer.available_quantity > 0,
+            ]
+        return bool(await self.db.scalar(select(exists().where(*conds))))
 
     async def _retry_failed(self, p: Product, body: BulkIn) -> str:
         perms = permissions_for(self.actor.role.key)

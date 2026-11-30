@@ -63,6 +63,7 @@ async def test_search_by_sku_and_no_publish_without_offers(client: AsyncClient, 
         p = await db.get(Product, r.product_id)
         assert p is not None
         p.product_status = "approved"
+        p.preorder_enabled = False  # with pre-orders on, an out-of-stock game is published for booking
         code = p.sku
         await db.execute(
             SupplierOffer.__table__.update().values(available_quantity=0, availability_status="out_of_stock")

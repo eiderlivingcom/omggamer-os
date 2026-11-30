@@ -17,6 +17,7 @@ import {
   type PublishingHistory,
   type SupplierProductDetail,
 } from "@/lib/api";
+import { Markdown } from "@/components/markdown";
 import { useSession } from "@/lib/session";
 
 const TABS = [
@@ -472,7 +473,15 @@ export default function ProductPage() {
               <Card title={`AI version ${c.version}`} aside={<AiStatus value={c.content_status} />}>
                 <h3 className="font-semibold text-ink-900">{c.title ?? "—"}</h3>
                 {c.short_description && <p className="mt-2 text-sm font-medium text-ink-800">{c.short_description}</p>}
-                <p className="mt-2 whitespace-pre-line text-sm text-ink-700">{plain(c.long_description) || "—"}</p>
+                <div className="mt-2">
+                  {!c.long_description ? (
+                    <p className="text-sm text-ink-700">—</p>
+                  ) : /<\/?(p|h\d|ul|ol|li|br|div)\b/i.test(c.long_description) ? (
+                    <p className="whitespace-pre-line text-sm text-ink-700">{plain(c.long_description)}</p>
+                  ) : (
+                    <Markdown text={c.long_description} />
+                  )}
+                </div>
                 {c.tags.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1">{c.tags.map((t) => <Pill key={t}>{t}</Pill>)}</div>
                 )}

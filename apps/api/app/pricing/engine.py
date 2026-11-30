@@ -257,6 +257,64 @@ class PricingEngine:
                 continue
         return best
 
+    async def _last_known(
+        self, variant_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, tuple[SupplierOffer, str]]:
+        """Cheapest price any active supplier last offered each variant at, in stock or not."""
+        if not variant_ids:
+            return {}
+        rows = await self.db.execute(
+            select(SupplierOffer, Supplier.code)
+            .join(SupplierProduct, SupplierProduct.id == SupplierOffer.supplier_product_id)
+            .join(Supplier, Supplier.id == SupplierProduct.supplier_id)
+            .where(
+                SupplierOffer.variant_id.in_(variant_ids),
+                SupplierOffer.supplier_price > 0,
+                Supplier.status == "active",
+            )
+        )
+        rates = await self.rates()
+        best: dict[uuid.UUID, tuple[SupplierOffer, str]] = {}
+        for offer, code in rows.tuples().all():
+            assert offer.variant_id is not None
+            try:
+                eur = offer.supplier_price * rates.get(offer.currency, "EUR")
+            except PricingError:
+                continue
+            cur = best.get(offer.variant_id)
+            if cur is None or eur < cur[0].supplier_price * rates.get(cur[0].currency, "EUR"):
+                best[offer.variant_id] = (offer, code)
+        return best
+
+    async def reference_prices(
+        self, variants: Sequence[ProductVariant], sf: Storefront
+    ) -> dict[uuid.UUID, Quote]:
+        """Pre-order price for options that were never on the store: the last supplier price through the
+        normal pricing rule. Options without any supplier price or rule get none."""
+        last = await self._last_known([v.id for v in variants])
+        if not last:
+            return {}
+        rules = await self.rules()
+        rates = await self.rates()
+        cats = await self._contexts(variants)
+        out: dict[uuid.UUID, Quote] = {}
+        for v in variants:
+            if v.id not in last:
+                continue
+            offer, code = last[v.id]
+            rule = pick_rule(
+                rules, Context(v.product_id, v.platform, cats.get(v.product_id, set()), code), sf.id
+            )
+            if rule is None:
+                continue
+            try:
+                out[v.id] = quote(
+                    Decimal(offer.supplier_price), offer.currency, storefront_currency(sf), rule, rates
+                )
+            except PricingError:
+                continue
+        return out
+
     async def preview(
         self, variants: Sequence[ProductVariant], sf: Storefront
     ) -> dict[uuid.UUID, Quote | str]:
@@ -305,6 +363,15 @@ class PricingEngine:
         }
         stats = {"priced": 0, "changed": 0, "unavailable": 0, "errors": 0}
         currency = storefront_currency(sf)
+        # Out of stock everywhere and never priced on the store: the pre-order price comes from the last
+        # supplier price (an option that was on the store keeps its last store price).
+        no_last = [
+            v
+            for v in variants
+            if quotes[v.id] == "no available offer"
+            and (existing.get(v.id) is None or existing[v.id].last_price is None)
+        ]
+        reference = await self.reference_prices(no_last, sf)
         for v in variants:
             q = quotes[v.id]
             old = existing.get(v.id)
@@ -340,6 +407,9 @@ class PricingEngine:
                     "available": False,
                     "computed_at": now(),
                 }
+                if v.id in reference:
+                    values["last_price"] = reference[v.id].selling_price
+                    values["last_sale_price"] = reference[v.id].sale_price
                 stats["unavailable" if q == "no available offer" else "errors"] += 1
             stmt = pg_insert(VariantPrice).values(variant_id=v.id, storefront_id=sf.id, **values)
             await self.db.execute(

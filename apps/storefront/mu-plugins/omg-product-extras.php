@@ -3,7 +3,7 @@
  * Plugin Name: OMGGamer product page extras
  * Description: FAQ tab from the OMGGamer OS AI content (meta omg_faq, with FAQPage structured data), the star
  *              rating shown above the offer badges on game keys and accounts, and a dark "Write a review" button.
- * Version: 1.0.1
+ * Version: 1.1.0
  */
 
 if (!defined('ABSPATH')) {
@@ -18,6 +18,7 @@ final class OMG_Product_Extras
     public static function init(): void
     {
         add_action('wp_head', [__CLASS__, 'schema'], 30);
+        add_action('wp_head', [__CLASS__, 'early_css'], 5);
         add_action('wp_footer', [__CLASS__, 'footer'], 1);
     }
 
@@ -39,6 +40,18 @@ final class OMG_Product_Extras
     private static function product_id(): int
     {
         return (function_exists('is_product') && is_product()) ? (int) get_queried_object_id() : 0;
+    }
+
+    /** Related games: WooCommerce's plain list (white cards) stays invisible until the page script swaps in the
+     *  dark cards, so it never flashes. Its space is kept, so nothing jumps. */
+    public static function early_css(): void
+    {
+        if (!self::product_id()) {
+            return;
+        }
+        echo '<style id="omg-related-noflash">html body #omg-dg-related-slot .brxe-product-related ul.products{visibility:hidden}'
+            . 'html body #omg-dg-related-slot .brxe-product-related.omg-rel-plain ul.products{visibility:visible}'
+            . 'html body #omg-dg #omg-dg-related-slot li.product{background:#1a1430!important;border-color:#2e2548!important}</style>' . "\n";
     }
 
     public static function schema(): void
@@ -121,6 +134,11 @@ html body #omg-dg #omg-dg-faq-pane .omg-faq-item summary:focus-visible{outline:2
     pills.parentNode.insertBefore(rating, pills); rating.classList.add('omg-rating-first');
   }
   ratingFirst();
+  // Related games: if the dark cards never arrive (request failed), show the plain list after all.
+  window.addEventListener('load', function(){ setTimeout(function(){
+    var box = document.querySelector('#omg-dg-related-slot .brxe-product-related');
+    if (box && box.querySelector('ul.products')) box.classList.add('omg-rel-plain');
+  }, 4000); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ratingFirst);
   window.addEventListener('load', ratingFirst);
 })();
