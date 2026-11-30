@@ -92,7 +92,7 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> FakeOpenAI:
 @pytest.fixture
 def queued(monkeypatch: pytest.MonkeyPatch) -> list[uuid.UUID]:
     ids: list[uuid.UUID] = []
-    monkeypatch.setattr(ai_queue, "enqueue", lambda job_ids, countdown=0: ids.extend(job_ids))
+    monkeypatch.setattr(ai_queue, "enqueue", lambda job_ids, countdown=0, force=False: ids.extend(job_ids))
     return ids
 
 
@@ -347,6 +347,14 @@ async def test_pause_holds_jobs(fake: FakeOpenAI) -> None:
     jid = await job_for(pid)
     assert (await run().run(jid)).state == "paused" and (await load(AiJob, jid)).status == "paused"
     assert fake.requests == []
+    # "Run now" on a selected job runs it anyway, and the queue stays paused for the rest.
+    async with get_sessionmaker()() as db:
+        await db.execute(update(AiJob).where(AiJob.id == jid).values(status="queued"))
+        await ai_settings.save_settings(db, {"cooldown_until": "2999-01-01T00:00:00+00:00"})
+        await db.commit()
+    assert (await run().run(jid, force=True)).state == "done" and len(fake.requests) == 1
+    async with get_sessionmaker()() as db:
+        assert (await ai_settings.get_settings(db))["paused"] is True
 
 
 async def test_ai_studio_api(

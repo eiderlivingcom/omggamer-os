@@ -662,7 +662,10 @@ async def bulk_jobs(
         request=request,
     )
     await db.commit()
-    if body.action in ("run", "queue") and done:
+    if body.action == "run" and done:
+        # Picked by hand: run now even while the queue is paused or waiting for the provider's quota.
+        ai_queue.enqueue(done, force=True)
+    elif body.action == "queue" and done:
         ai_queue.enqueue(done)
     return {"ok": True, "done": len(done), "skipped": skipped}
 

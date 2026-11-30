@@ -27,7 +27,7 @@ from tests.conftest import MakeUser, login
 @pytest.fixture
 def queued(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[uuid.UUID]]:
     sent: dict[str, list[uuid.UUID]] = {"ai": [], "publish": []}
-    monkeypatch.setattr(ai_queue, "enqueue", lambda ids, countdown=0: sent["ai"].extend(ids))
+    monkeypatch.setattr(ai_queue, "enqueue", lambda ids, countdown=0, force=False: sent["ai"].extend(ids))
     monkeypatch.setattr(publish_queue, "enqueue", lambda ids, countdown=0: sent["publish"].extend(ids))
     return sent
 

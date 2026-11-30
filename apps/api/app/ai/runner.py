@@ -69,7 +69,7 @@ class AiRunner:
         await redis.zrem(SLOTS_KEY, job_id)
         return False
 
-    async def run(self, job_id: uuid.UUID) -> AiOutcome:
+    async def run(self, job_id: uuid.UUID, force: bool = False) -> AiOutcome:
         redis = Redis.from_url(self.redis_url, decode_responses=True)
         try:
             async with self.sm() as db:
@@ -83,11 +83,11 @@ class AiRunner:
                 ):
                     return AiOutcome("stopped")  # another worker is writing it right now
                 settings = await ai_settings.get_settings(db)
-                if settings["paused"]:
+                if settings["paused"] and not force:
                     job.status = "paused"
                     await db.commit()
                     return AiOutcome("paused")
-                if ai_settings.cooldown_left(settings) > 0:
+                if ai_settings.cooldown_left(settings) > 0 and not force:
                     # The provider's quota is used up: the job stays queued; the AI watchdog resumes it.
                     return AiOutcome("waiting")
                 if not await self._take_slot(redis, str(job_id), int(settings["concurrency"])):

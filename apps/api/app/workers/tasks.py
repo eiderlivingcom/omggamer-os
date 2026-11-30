@@ -85,22 +85,23 @@ def import_watchdog() -> int:
     return requeued
 
 
-async def _run_ai(job_id: str) -> "AiOutcome":
+async def _run_ai(job_id: str, force: bool = False) -> "AiOutcome":
     from app.ai.runner import AiRunner
 
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     try:
-        return await AiRunner(engine).run(uuid.UUID(job_id))
+        return await AiRunner(engine).run(uuid.UUID(job_id), force=force)
     finally:
         await engine.dispose()
 
 
 @celery_app.task(base=ReliableTask, name="ai.generate")  # type: ignore[misc]
-def ai_generate(job_id: str) -> str:
-    """Generate content for one AI job. Retries and pauses re-schedule the same job."""
-    outcome = asyncio.run(_run_ai(job_id))
+def ai_generate(job_id: str, force: bool = False) -> str:
+    """Generate content for one AI job. Retries and pauses re-schedule the same job.
+    force: picked by hand with "Run now", so it runs even while the queue is paused or waiting for quota."""
+    outcome = asyncio.run(_run_ai(job_id, force))
     if outcome.state == "retry_later":
-        ai_generate.apply_async((job_id,), queue="ai", countdown=outcome.delay)
+        ai_generate.apply_async((job_id, force), queue="ai", countdown=outcome.delay)
     # "waiting" (provider quota cooling down): the job stays queued in the database and the AI watchdog
     # resumes it once the quota resets, so no message sits in Redis meanwhile.
     return str(outcome.state)
