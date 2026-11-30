@@ -5,8 +5,9 @@
  *              the slides before and after it show as tall cards on either side, and a click on one brings it to
  *              the middle. It reuses the existing hero slides (and banners from OMGGamer OS) and the existing
  *              slider script (autoplay, arrows, dots, swipe); this only lays the slides out around the active one.
- *              The PRO and first-order cards move into a row under the carousel.
- * Version: 1.0.1
+ *              The PRO and first-order cards are not shown on the home page. Trending games are added as slides
+ *              (OMGGamer OS "best" home section, else the best-selling in-stock games), after the hero's own slides.
+ * Version: 1.1.0
  */
 
 if (!defined('ABSPATH')) {
@@ -20,7 +21,8 @@ add_action('wp_head', static function (): void {
     ?>
 <style id="omg-hero-coverflow">
 html body #omg-hero .omg-wrap{grid-template-columns:minmax(0,1fr)!important;row-gap:16px!important}
-html body #omg-hero #omg-hero-side{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;height:auto!important}
+html body #omg-hero #omg-hero-side{display:none!important}
+html body #omg-hero #omg-hero-side-off{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;height:auto!important}
 html body #omg-hero #omg-hero-side{align-items:stretch!important}
 html body #omg-hero #omg-hero-side>*{min-height:0!important;height:auto!important;padding:22px 26px!important;gap:10px!important;justify-content:center!important}
 html body #omg-hero #omg-hero-side>* *{margin-top:0!important}
@@ -100,3 +102,94 @@ add_action('wp_footer', static function (): void {
 </script>
     <?php
 }, 95);
+
+/** Trending games as extra hero slides: widescreen screenshot, short title, "from" price, Buy now. */
+final class OMG_Hero_Trending
+{
+    private const MAX = 5;
+
+    public static function init(): void
+    {
+        add_action('template_redirect', [__CLASS__, 'start'], 4); // outer buffer: runs after OS banners replace the slides
+    }
+
+    public static function start(): void
+    {
+        if (is_admin() || !is_front_page() || wp_doing_ajax()) {
+            return;
+        }
+        ob_start([__CLASS__, 'inject']);
+    }
+
+    private static function games(): array
+    {
+        $ids = function_exists('omg_home_section') ? omg_home_section('best') : [];
+        if (!$ids) {
+            $ids = wc_get_products([
+                'status' => 'publish', 'limit' => 30, 'stock_status' => 'instock', 'orderby' => 'popularity',
+                'order' => 'DESC', 'return' => 'ids', 'category' => ['game-keys'],
+            ]);
+        }
+        $out = [];
+        $seen = [];
+        foreach ($ids as $id) {
+            $p = wc_get_product((int) $id);
+            if (!$p || !$p->is_in_stock() || (class_exists('OMG_SEO') && OMG_SEO::physical($p->get_id()))) {
+                continue;
+            }
+            $title = trim((string) preg_replace('/\s*\([^)]*\)/', '', $p->get_name()));
+            $key = mb_strtolower($title);
+            if ($title === '' || isset($seen[$key]) || stripos($title, 'grand theft auto vi') !== false) {
+                continue; // one slide per game; GTA VI has its own slide
+            }
+            $gallery = $p->get_gallery_image_ids();
+            $img = $gallery ? wp_get_attachment_image_url($gallery[0], 'large') : wp_get_attachment_image_url($p->get_image_id(), 'large');
+            if (!$img) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = ['p' => $p, 'title' => $title, 'img' => $img];
+            if (count($out) >= self::MAX) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    public static function inject(string $html): string
+    {
+        $nav = strpos($html, '<div class="omg-hs-nav">');
+        if ($nav === false || strpos($html, 'id="omg-hs"') === false) {
+            return $html;
+        }
+        $games = self::games();
+        if (!$games) {
+            return $html;
+        }
+        $slides = '';
+        foreach ($games as $g) {
+            $p = $g['p'];
+            $platform = '';
+            $terms = wc_get_product_terms($p->get_id(), 'pa_platform', ['fields' => 'names']);
+            if ($terms && !is_wp_error($terms)) {
+                $platform = (string) $terms[0];
+            }
+            $price = wp_strip_all_tags(wc_price(wc_get_price_to_display($p)));
+            $slides .= '<a class="omg-hs-slide s-trend" href="' . esc_url($p->get_permalink()) . '" role="group" aria-roledescription="slide" aria-label="' . esc_attr($g['title']) . '" tabindex="-1" aria-hidden="true">'
+                . '<div class="omg-hs-art" aria-hidden="true"><img src="' . esc_url($g['img']) . '" alt="" loading="lazy" decoding="async"><span class="shade"></span></div>'
+                . '<div class="omg-hs-copy"><div class="omg-hs-tags"><span class="omg-hs-tag hot">Trending</span>' . ($platform ? '<span class="omg-hs-tag">' . esc_html($platform) . '</span>' : '') . '</div>'
+                . '<h2 class="omg-hs-title">' . esc_html($g['title']) . '</h2>'
+                . '<p class="omg-hs-sub">From ' . esc_html($price) . '. Instant delivery.</p>'
+                . '<span class="omg-hs-cta">Buy now <span aria-hidden="true">&rarr;</span></span></div></a>';
+        }
+        $html = substr($html, 0, $nav) . $slides . substr($html, $nav);
+        // One dot per added slide, after the existing dots.
+        $dots = str_repeat('<button type="button" class="omg-hs-dot" aria-label="Show slide"></button>', count($games));
+        $html = (string) preg_replace('#(<div class="omg-hs-dots">.*?)(</div>)#s', '$1' . $dots . '$2', $html, 1);
+        $css = '<style id="omg-hs-trend">.s-trend .omg-hs-art{background:#0d0619}.s-trend .omg-hs-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}'
+            . '.s-trend .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(13,6,25,.85) 0%,rgba(13,6,25,.45) 45%,rgba(13,6,25,.05) 75%),linear-gradient(0deg,rgba(13,6,25,.6),transparent 45%)}</style>';
+        return (string) preg_replace('#</head>#', $css . '</head>', $html, 1);
+    }
+}
+
+OMG_Hero_Trending::init();
