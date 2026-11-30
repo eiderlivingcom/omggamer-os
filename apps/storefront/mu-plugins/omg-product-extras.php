@@ -3,7 +3,7 @@
  * Plugin Name: OMGGamer product page extras
  * Description: FAQ tab from the OMGGamer OS AI content (meta omg_faq, with FAQPage structured data), the star
  *              rating shown above the offer badges on game keys and accounts, and a dark "Write a review" button.
- * Version: 1.2.0
+ * Version: 1.2.1
  */
 
 if (!defined('ABSPATH')) {
@@ -48,7 +48,9 @@ final class OMG_Product_Extras
     /** Markdown in a product text -> HTML (## h2, ### h3, lists, tables, **bold**); other text is untouched. */
     public static function markdown_content($content)
     {
-        if (!is_string($content) || $content === '' || get_post_type() !== 'product') {
+        // Bricks renders the product page through its template, so the current post can be the template.
+        $product_page = (function_exists('is_product') && is_product()) || get_post_type() === 'product';
+        if (!is_string($content) || $content === '' || !$product_page) {
             return $content;
         }
         if (!preg_match('/^\s{0,3}#{1,6}\s+\S|\*\*[^*\n]+\*\*|^\s*\|.+\|\s*$/m', $content)) {
