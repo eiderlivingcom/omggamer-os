@@ -201,10 +201,27 @@ async def put_settings(
         # Switching provider: use its standard address and default model unless they were given too.
         changes.setdefault("model", ai_settings.PROVIDERS[changes["provider"]]["model"])
         changes.setdefault("base_url", "")
+        # A quota wait belongs to the old provider: the new one starts right away.
+        changes.update(cooldown_until=None, cooldown_reason=None)
     s = await ai_settings.save_settings(db, changes, actor.id)
     await record(db, "ai.settings", actor=actor, summary="Changed AI settings", data=changes, request=request)
     await db.commit()
+    if "cooldown_until" in changes and not s.get("paused"):
+        await _restart_queue(db)
     return {k: v for k, v in s.items() if k != "paused"}
+
+
+async def _restart_queue(db: DB) -> int:
+    """Send every queued job back to the workers (after a provider switch or resume)."""
+    await db.execute(
+        update(AiJob)
+        .where(AiJob.status == "queued", AiJob.error_message.like("Waiting for the AI provider%"))
+        .values(error_message=None)
+    )
+    queued = list((await db.execute(select(AiJob.id).where(AiJob.status == "queued"))).scalars())
+    await db.commit()
+    ai_queue.enqueue(queued)
+    return len(queued)
 
 
 Provider = Literal["openai", "omniroute", "gemini"]
@@ -230,6 +247,8 @@ async def put_credentials(
             "provider": provider,
             "model": ai_settings.PROVIDERS[provider]["model"],
             "base_url": "",
+            "cooldown_until": None,
+            "cooldown_reason": None,
         }
         if provider == "gemini":  # Gemini's thinking counts toward the output limit
             current = await ai_settings.get_settings(db)
@@ -247,6 +266,42 @@ async def put_credentials(
     )
     await db.commit()
     return await _credential_out(db, provider)
+
+
+@router.get("/models", response_model=dict[str, Any])
+async def list_models(
+    db: DB, provider: Provider | None = None, _: User = require("ai:manage")
+) -> dict[str, Any]:
+    """The text models the stored key for this provider can use, for the model picker in AI Studio."""
+    from app.ai import runner
+
+    s = await ai_settings.get_settings(db)
+    name: str = provider or ai_settings.provider_of(s)
+    label = ai_settings.PROVIDERS[name]["label"]
+    key = await ai_settings.api_key(db, name)
+    if not key:
+        return {"provider": name, "models": [], "message": f"Add the {label} API key to see its models."}
+    base = (
+        ai_settings.base_url_of(s)
+        if name == ai_settings.provider_of(s)
+        else ai_settings.PROVIDERS[name]["base_url"]
+    )
+    try:
+        client = OpenAIClient(
+            key, base_url=base, label=label, transport=runner.transport_override, max_attempts=2
+        )
+        try:
+            models = await client.list_models()
+        finally:
+            await client.aclose()
+    except AiError as exc:
+        return {"provider": name, "models": [], "message": str(exc)}
+    return {
+        "provider": name,
+        "models": models,
+        "recommended": ai_settings.PROVIDERS[name]["model"],
+        "message": None,
+    }
 
 
 @router.post("/credentials/test", response_model=dict[str, Any])
@@ -444,16 +499,14 @@ async def pause(request: Request, db: DB, actor: User = require("content:write")
 
 @router.post("/resume", response_model=dict[str, Any])
 async def resume(request: Request, db: DB, actor: User = require("content:write")) -> dict[str, Any]:
-    await ai_settings.save_settings(db, {"paused": False}, actor.id)
-    res = await db.execute(
-        update(AiJob).where(AiJob.status == "paused").values(status="queued").returning(AiJob.id)
+    # Resume is also "try now": it clears a provider quota wait (the runner sets it again if still limited).
+    await ai_settings.save_settings(
+        db, {"paused": False, "cooldown_until": None, "cooldown_reason": None}, actor.id
     )
-    ids = list(res.scalars())
-    queued = list((await db.execute(select(AiJob.id).where(AiJob.status == "queued"))).scalars())
+    await db.execute(update(AiJob).where(AiJob.status == "paused").values(status="queued"))
     await record(db, "ai.resumed", actor=actor, summary="Resumed AI generation", request=request)
     await db.commit()
-    ai_queue.enqueue(dict.fromkeys(ids + queued))
-    return {"paused": False, "requeued": len(set(ids + queued))}
+    return {"paused": False, "requeued": await _restart_queue(db)}
 
 
 @router.post("/jobs/retry-failed", response_model=GenerateOut)

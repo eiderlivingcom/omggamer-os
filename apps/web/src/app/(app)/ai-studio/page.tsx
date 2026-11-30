@@ -340,7 +340,7 @@ const PROVIDERS: Record<Provider, { label: string; base_url: string; model: stri
     label: "Google AI Studio (Gemini)",
     base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "gemini-3.8-flash",
-    modelHint: "gemini-3.8-flash (recommended), gemini-3.5-flash, gemini-3.1-pro-preview for the best writing, or gemini-3.5-flash-lite for the fastest and cheapest. Gemini 2.5 models are closed to new keys. Gemini thinks before answering and that counts toward Maximum output tokens: keep it at 8000 or more.",
+    modelHint: "Tested: gemini-3.8-flash (recommended), gemini-3.5-flash, gemini-3.1-pro-preview for the best writing, gemini-3.5-flash-lite for the fastest and cheapest. Gemini 2.5 models are closed to new keys. Gemini thinks before answering, which counts toward Max output tokens: keep it at 8000 or more.",
   },
 };
 
@@ -348,6 +348,19 @@ function SettingsForm({ initial, onSaved }: { initial: Settings; onSaved: () => 
   const [s, setS] = useState(initial);
   const price = s.pricing[s.model] ?? { input_per_million: 0, output_per_million: 0 };
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  // Models the saved key for the chosen provider can use; null while loading.
+  const [models, setModels] = useState<{ list: string[]; recommended?: string; message: string | null } | null>(null);
+  const [customModel, setCustomModel] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setModels(null);
+    api<{ models: string[]; recommended?: string; message: string | null }>(`/ai/models?provider=${s.provider}`)
+      .then((r) => live && setModels({ list: r.models, recommended: r.recommended, message: r.message }))
+      .catch(() => live && setModels({ list: [], message: "Could not load the model list." }));
+    return () => {
+      live = false;
+    };
+  }, [s.provider]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -392,8 +405,40 @@ function SettingsForm({ initial, onSaved }: { initial: Settings; onSaved: () => 
         </label>
         <label className="block text-xs font-semibold text-ink-700">
           Model
-          <input value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} className="mt-1 h-9 w-full rounded-md border border-ink-200 px-2 text-sm font-normal" />
-          <span className="mt-1 block font-normal text-ink-500">{PROVIDERS[s.provider].modelHint}</span>
+          {models && models.list.length > 0 && !customModel ? (
+            <select
+              value={s.model}
+              onChange={(e) => {
+                if (e.target.value === "__other") {
+                  setCustomModel(true);
+                  return;
+                }
+                setS({ ...s, model: e.target.value });
+              }}
+              className="mt-1 h-9 w-full rounded-md border border-ink-200 bg-white px-2 text-sm font-normal"
+            >
+              {!models.list.includes(s.model) && s.model && <option value={s.model}>{s.model} (not in the list)</option>}
+              {models.list.map((m) => (
+                <option key={m} value={m}>{m === models.recommended ? `${m} (recommended)` : m}</option>
+              ))}
+              <option value="__other">Other: type a model id…</option>
+            </select>
+          ) : (
+            <input value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })} className="mt-1 h-9 w-full rounded-md border border-ink-200 px-2 text-sm font-normal" />
+          )}
+          <span className="mt-1 block font-normal text-ink-500">
+            {models === null
+              ? "Loading the models your key can use…"
+              : models.list.length > 0
+                ? `${models.list.length} models available with your key. `
+                : models.message
+                  ? `${models.message} `
+                  : ""}
+            {customModel && models && models.list.length > 0 && (
+              <button type="button" className="mr-1 text-brand-700 hover:underline" onClick={() => setCustomModel(false)}>Back to the list.</button>
+            )}
+            {PROVIDERS[s.provider].modelHint}
+          </span>
         </label>
         <label className="block text-xs font-semibold text-ink-700">
           API address

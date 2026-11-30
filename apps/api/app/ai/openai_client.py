@@ -75,6 +75,22 @@ def _error_message(r: httpx.Response) -> tuple[str, str | None]:
         return r.text[:300], None
 
 
+# Model ids that are not chat/text models (images, speech, embeddings, agents and so on).
+_NOT_TEXT = re.compile(
+    r"(tts|image|imagen|veo|lyria|embed|transcribe|audio|whisper|dall-e|moderation|realtime|robotics|"
+    r"computer-use|customtools|deep-research|antigravity|banana|genie|aqa|search|omni-|live|native-audio)",
+    re.IGNORECASE,
+)
+
+
+def _model_sort_key(model_id: str) -> tuple[int, list[int], str]:
+    """Newest first: higher version numbers sort earlier; previews and dated snapshots after the stable ones,
+    aliases without a version (e.g. gemini-flash-latest) last."""
+    nums = [int(n) for n in re.findall(r"\d+", model_id)[:3]]
+    rank = 2 if not nums else 1 if re.search(r"preview|exp|\d{4}", model_id) else 0
+    return (rank, [-n for n in nums], model_id)
+
+
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _SCHEMA_UNSUPPORTED = ("response_format", "json_schema", "schema", "strict", "structured")
 
@@ -262,6 +278,11 @@ class OpenAIClient:
 
     async def check(self) -> int:
         """Cheap authenticated call used by 'Test connection'. Returns the number of models visible."""
+        return len(await self.list_models(text_only=False))
+
+    async def list_models(self, *, text_only: bool = True) -> list[str]:
+        """Model ids the key can use (GET /models). text_only drops image, audio, embedding and other
+        models that cannot write product copy."""
         last = ""
         for attempt in range(self.max_attempts):
             try:
@@ -270,7 +291,15 @@ class OpenAIClient:
                 last = str(exc)
             else:
                 if r.status_code == 200:
-                    return len(r.json().get("data") or [])
+                    ids = {
+                        str(m.get("id") or "").removeprefix("models/")
+                        for m in (r.json().get("data") or [])
+                        if isinstance(m, dict)
+                    }
+                    ids.discard("")
+                    if text_only:
+                        ids = {i for i in ids if not _NOT_TEXT.search(i)}
+                    return sorted(ids, key=_model_sort_key)
                 msg, _ = _error_message(r)
                 if r.status_code == 401:
                     raise AiAuthError(f"{self.label} refused the API key: {msg}")

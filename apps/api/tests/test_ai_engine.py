@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.ai import openai_client, runner
 from app.ai import queue as ai_queue
@@ -571,3 +571,70 @@ def test_gemini_provider_and_out_of_credit_error() -> None:
     import asyncio
 
     asyncio.run(go())
+
+
+def test_list_models_filters_and_sorts() -> None:
+    """The model picker shows text models only, newest first, without Gemini's "models/" prefix."""
+    data = {
+        "object": "list",
+        "data": [
+            {"id": f"models/{m}"}
+            for m in (
+                "gemini-2.5-flash",
+                "gemini-3.8-flash",
+                "gemini-3.8-flash-tts",
+                "gemini-3.1-pro-preview",
+                "gemini-3-pro-image",
+                "gemini-flash-latest",
+                "text-embedding-004",
+            )
+        ],
+    }
+
+    async def go() -> list[str]:
+        client = openai_client.OpenAIClient(
+            "AQ.test-key-0000000000000000",
+            base_url=ai_settings.PROVIDERS["gemini"]["base_url"],
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=data)),
+        )
+        try:
+            return await client.list_models()
+        finally:
+            await client.aclose()
+
+    import asyncio
+
+    assert asyncio.run(go()) == [
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+        "gemini-3.1-pro-preview",
+        "gemini-flash-latest",
+    ]
+
+
+async def test_resume_and_provider_switch_clear_quota_wait(
+    client: AsyncClient, make_user: MakeUser, fake: FakeOpenAI, queued: list[uuid.UUID]
+) -> None:
+    """A quota wait from OmniRoute must not hold the queue after Resume or a switch to another provider."""
+    await make_user()
+    await login(client)
+    pid = await seed()
+    jid = await job_for(pid)
+    wait = {"paused": True, "cooldown_until": "2999-01-01T00:00:00+00:00", "cooldown_reason": "OmniRoute 429"}
+    async with get_sessionmaker()() as db:
+        await ai_settings.save_settings(db, wait)
+        await db.execute(update(AiJob).where(AiJob.id == jid).values(status="paused"))
+        await db.commit()
+    r = await client.post("/api/v1/ai/resume")
+    assert r.status_code == 200 and r.json()["requeued"] >= 1 and jid in queued
+    async with get_sessionmaker()() as db:
+        s = await ai_settings.get_settings(db)
+    assert ai_settings.cooldown_left(s) == 0 and (await load(AiJob, jid)).status == "queued"
+
+    async with get_sessionmaker()() as db:
+        await ai_settings.save_settings(db, {"cooldown_until": "2999-01-01T00:00:00+00:00"})
+        await db.commit()
+    r = await client.put("/api/v1/ai/settings", json={"provider": "gemini"})
+    assert r.status_code == 200 and r.json()["model"] == "gemini-3.8-flash"
+    async with get_sessionmaker()() as db:
+        assert ai_settings.cooldown_left(await ai_settings.get_settings(db)) == 0
