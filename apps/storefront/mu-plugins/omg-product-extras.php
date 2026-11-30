@@ -3,7 +3,7 @@
  * Plugin Name: OMGGamer product page extras
  * Description: FAQ tab from the OMGGamer OS AI content (meta omg_faq, with FAQPage structured data), the star
  *              rating shown above the offer badges on game keys and accounts, and a dark "Write a review" button.
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 
 if (!defined('ABSPATH')) {
@@ -19,6 +19,9 @@ final class OMG_Product_Extras
     {
         add_action('wp_head', [__CLASS__, 'schema'], 30);
         add_action('wp_head', [__CLASS__, 'early_css'], 5);
+        // Descriptions written in Markdown (AI text pasted or saved in the editor) show as real headings.
+        add_filter('the_content', [__CLASS__, 'markdown_content'], 8);
+        add_filter('woocommerce_short_description', [__CLASS__, 'markdown_content'], 8);
         add_action('wp_footer', [__CLASS__, 'footer'], 1);
     }
 
@@ -40,6 +43,114 @@ final class OMG_Product_Extras
     private static function product_id(): int
     {
         return (function_exists('is_product') && is_product()) ? (int) get_queried_object_id() : 0;
+    }
+
+    /** Markdown in a product text -> HTML (## h2, ### h3, lists, tables, **bold**); other text is untouched. */
+    public static function markdown_content($content)
+    {
+        if (!is_string($content) || $content === '' || get_post_type() !== 'product') {
+            return $content;
+        }
+        if (!preg_match('/^\s{0,3}#{1,6}\s+\S|\*\*[^*\n]+\*\*|^\s*\|.+\|\s*$/m', $content)) {
+            return $content;
+        }
+        if (preg_match('/<(h[1-6]|ul|ol|table|p)\b/i', $content)) {
+            return $content; // already HTML
+        }
+        return self::markdown($content);
+    }
+
+    private static function inline(string $t): string
+    {
+        $t = esc_html(trim($t));
+        $t = preg_replace('/\[([^\]]+)\]\([^)]*\)/', '$1', $t);
+        $t = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', $t);
+        $t = preg_replace('/(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])/', '<em>$1</em>', $t);
+        $t = preg_replace('/`([^`]+)`/', '$1', $t);
+        return str_replace('**', '', $t);
+    }
+
+    private static function cells(string $row): array
+    {
+        return array_map('trim', explode('|', trim(trim($row), '|')));
+    }
+
+    public static function markdown(string $text): string
+    {
+        $lines = preg_split('/\r\n|\r|\n/', $text);
+        $out = '';
+        $para = [];
+        $list = '';
+        $flush = static function () use (&$out, &$para, &$list): void {
+            if ($para) {
+                $out .= '<p>' . self::inline(implode(' ', $para)) . '</p>';
+                $para = [];
+            }
+            if ($list) {
+                $out .= '</' . $list . '>';
+                $list = '';
+            }
+        };
+        $sep = '/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/';
+        $n = count($lines);
+        for ($i = 0; $i < $n; $i++) {
+            $line = $lines[$i];
+            if (trim($line) === '' || preg_match('/^\s*([-*_\x{2014}\x{2013}=]\s*)+$/u', $line)) {
+                $flush();
+                continue;
+            }
+            if (preg_match('/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/', $line, $h)) {
+                $flush();
+                $lv = min(4, max(2, strlen($h[1])));
+                $out .= '<h' . $lv . '>' . self::inline($h[2]) . '</h' . $lv . '>';
+                continue;
+            }
+            if (strpos(ltrim($line), '|') === 0) {
+                $flush();
+                $rows = [];
+                while ($i < $n && strpos(ltrim($lines[$i]), '|') === 0) {
+                    $rows[] = $lines[$i++];
+                }
+                $i--;
+                $head = (count($rows) > 1 && preg_match($sep, $rows[1])) ? self::cells($rows[0]) : null;
+                $body = array_filter($head ? array_slice($rows, 2) : $rows, static fn ($r) => !preg_match($sep, $r));
+                $out .= '<table>';
+                if ($head) {
+                    $out .= '<thead><tr>' . implode('', array_map(static fn ($c) => '<th>' . self::inline($c) . '</th>', $head)) . '</tr></thead>';
+                }
+                $out .= '<tbody>';
+                foreach ($body as $r) {
+                    $out .= '<tr>' . implode('', array_map(static fn ($c) => '<td>' . self::inline($c) . '</td>', self::cells($r))) . '</tr>';
+                }
+                $out .= '</tbody></table>';
+                continue;
+            }
+            if (preg_match('/^\s*(?:[-*+\x{2022}\x{2013}\x{2014}])\s+(.*)$/u', $line, $b) || preg_match('/^\s*\d{1,2}[.)]\s+(.*)$/', $line, $o)) {
+                $tag = !empty($b) ? 'ul' : 'ol';
+                $item = !empty($b) ? $b[1] : $o[1];
+                if ($para) {
+                    $out .= '<p>' . self::inline(implode(' ', $para)) . '</p>';
+                    $para = [];
+                }
+                if ($list !== $tag) {
+                    if ($list) {
+                        $out .= '</' . $list . '>';
+                    }
+                    $out .= '<' . $tag . '>';
+                    $list = $tag;
+                }
+                $out .= '<li>' . self::inline($item) . '</li>';
+                $b = $o = [];
+                continue;
+            }
+            if ($list) {
+                $out .= '</' . $list . '>';
+                $list = '';
+            }
+            $para[] = trim($line);
+        }
+        $flush();
+        return $out;
     }
 
     /** Related games: WooCommerce's plain list (white cards) stays invisible until the page script swaps in the
