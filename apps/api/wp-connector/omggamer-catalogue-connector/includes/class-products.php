@@ -748,6 +748,7 @@ class OMG_Connector_Products
         'omg_delivery_note' => 'text',
         'omg_pills' => 'text',
         'omg_metacritic' => 'number',
+        'omg_faq' => 'faq',
     ];
 
     private function content_meta($product_id, array $meta)
@@ -759,6 +760,17 @@ class OMG_Connector_Products
             $raw = is_scalar($meta[$key]) ? (string) $meta[$key] : '';
             if ($kind === 'html') {
                 $val = trim(wp_kses_post($raw));
+            } elseif ($kind === 'faq') {
+                // JSON list of {q, a}: plain text only, at most 10 items.
+                $items = [];
+                foreach ((array) json_decode($raw, true) as $row) {
+                    $q = is_array($row) ? sanitize_text_field((string) ($row['q'] ?? '')) : '';
+                    $a = is_array($row) ? sanitize_textarea_field((string) ($row['a'] ?? '')) : '';
+                    if ($q !== '' && $a !== '') {
+                        $items[] = ['q' => $q, 'a' => $a];
+                    }
+                }
+                $val = $items ? wp_json_encode(array_slice($items, 0, 10)) : '';
             } elseif ($kind === 'number') {
                 $val = preg_match('/^\d{1,3}$/', trim($raw)) ? trim($raw) : '';
             } else {

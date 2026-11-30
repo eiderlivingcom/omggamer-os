@@ -1,0 +1,122 @@
+<?php
+/**
+ * Plugin Name: OMGGamer product page extras
+ * Description: FAQ tab from the OMGGamer OS AI content (meta omg_faq, with FAQPage structured data), the star
+ *              rating shown above the offer badges on game keys and accounts, and a dark "Write a review" button.
+ * Version: 1.0.0
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+final class OMG_Product_Extras
+{
+    /** Game keys, DLC and accounts: the rating goes above the "Limited offer" row. */
+    private const RATING_FIRST = ['game', 'dlc', 'game_account'];
+
+    public static function init(): void
+    {
+        add_action('wp_head', [__CLASS__, 'schema'], 30);
+        add_action('wp_footer', [__CLASS__, 'footer'], 1);
+    }
+
+    /** @return array<int, array{q: string, a: string}> */
+    private static function faq(int $id): array
+    {
+        $items = json_decode((string) get_post_meta($id, 'omg_faq', true), true);
+        $out = [];
+        foreach (is_array($items) ? $items : [] as $row) {
+            $q = is_array($row) ? trim((string) ($row['q'] ?? '')) : '';
+            $a = is_array($row) ? trim((string) ($row['a'] ?? '')) : '';
+            if ($q !== '' && $a !== '') {
+                $out[] = ['q' => $q, 'a' => $a];
+            }
+        }
+        return $out;
+    }
+
+    private static function product_id(): int
+    {
+        return (function_exists('is_product') && is_product()) ? (int) get_queried_object_id() : 0;
+    }
+
+    public static function schema(): void
+    {
+        $id = self::product_id();
+        $faq = $id ? self::faq($id) : [];
+        if (!$faq) {
+            return;
+        }
+        $data = [
+            '@context' => 'https://schema.org',
+            '@type' => 'FAQPage',
+            'mainEntity' => array_map(static fn (array $f): array => [
+                '@type' => 'Question',
+                'name' => $f['q'],
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f['a']],
+            ], $faq),
+        ];
+        echo '<script type="application/ld+json" id="omg-faq-schema">' . wp_json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "</script>\n";
+    }
+
+    public static function footer(): void
+    {
+        $id = self::product_id();
+        if (!$id) {
+            return;
+        }
+        $faq = self::faq($id);
+        $type = (string) get_post_meta($id, '_omg_product_type', true);
+        $pane = '';
+        if ($faq) {
+            $pane = '<h2 class="omg-faq-h">Frequently asked questions</h2>';
+            foreach ($faq as $i => $f) {
+                $pane .= '<details class="omg-faq-item"' . ($i === 0 ? ' open' : '') . '><summary><h3>' . esc_html($f['q']) . '</h3></summary><p>' . nl2br(esc_html($f['a'])) . '</p></details>';
+            }
+        }
+        ?>
+<style id="omg-product-extras">
+html body #omg-dg .omg-rv-write{background:#241a3d!important;border:1px solid #3b3256!important;color:#f4f2fb!important}
+html body #omg-dg .omg-rv-write:hover,html body #omg-dg .omg-rv-write:focus-visible{background:#2d2150!important;border-color:#8b5cf6!important;color:#fff!important}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-h{font:600 20px/1.3 Poppins,sans-serif;color:#f4f2fb;margin:0 0 16px}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item{border:1px solid #2e2548;border-radius:12px;background:#1a1430;margin:0 0 10px;overflow:hidden}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item summary::-webkit-details-marker{display:none}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item summary::after{content:"";flex:0 0 10px;width:10px;height:10px;border-right:2px solid #a78bfa;border-bottom:2px solid #a78bfa;transform:rotate(45deg);transition:transform .2s ease}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item[open] summary::after{transform:rotate(-135deg)}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item h3{font:600 15px/1.4 Poppins,sans-serif;color:#f4f2fb;margin:0}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item p{margin:0;padding:0 18px 16px;color:#c9c3dc;font-size:14px;line-height:1.65}
+html body #omg-dg #omg-dg-faq-pane .omg-faq-item summary:focus-visible{outline:2px solid #8b5cf6;outline-offset:-2px}
+</style>
+<script id="omg-product-extras-js">
+(function(){
+  // Before the tabs script starts (it pairs titles and panes by position): FAQ becomes the last tab.
+  var pane = <?php echo wp_json_encode($pane); ?>;
+  var tabs = document.getElementById('omg-dg-tabs');
+  if (pane && tabs && !document.getElementById('omg-dg-faq-pane')) {
+    var menu = tabs.querySelector('.tab-menu'), content = tabs.querySelector('.tab-content');
+    if (menu && content) {
+      var t = document.createElement('div');
+      t.id = 'omg-dg-faq-tab'; t.className = 'brxe-div tab-title'; t.setAttribute('role', 'tab');
+      t.setAttribute('aria-selected', 'false'); t.setAttribute('tabindex', '-1'); t.setAttribute('aria-controls', 'omg-dg-faq-pane');
+      t.innerHTML = '<span class="brxe-text-basic">FAQ</span>';
+      var p = document.createElement('div');
+      p.id = 'omg-dg-faq-pane'; p.className = 'brxe-block tab-pane'; p.setAttribute('role', 'tabpanel');
+      p.setAttribute('aria-labelledby', 'omg-dg-faq-tab'); p.setAttribute('tabindex', '0');
+      p.innerHTML = pane;
+      menu.appendChild(t); content.appendChild(p);
+    }
+  }
+  <?php if (in_array($type, self::RATING_FIRST, true)) : ?>
+  // Game keys and accounts: the star rating sits above the offer badges.
+  var rating = document.getElementById('omg-dg-rating-slot'), pills = document.getElementById('omg-dg-pills');
+  if (rating && pills && pills.parentNode) { pills.parentNode.insertBefore(rating, pills); rating.classList.add('omg-rating-first'); }
+  <?php endif; ?>
+})();
+</script>
+        <?php
+    }
+}
+
+OMG_Product_Extras::init();

@@ -83,6 +83,23 @@ function SectionsCard({ s }: { s: ContentSections }) {
         <Row k="Delivery note" v={text(s.delivery_note)} />
         <Row k="Product pills" v={s.product_pills?.length ? <div className="flex flex-wrap gap-1">{s.product_pills.map((p) => <Pill key={p}>{p}</Pill>)}</div> : text("")} />
         <Row k="Metacritic score" v={text(s.metacritic_score)} />
+        <Row
+          k="FAQ"
+          v={
+            s.faq?.length ? (
+              <div className="space-y-2">
+                {s.faq.map((f, n) => (
+                  <div key={n}>
+                    <div className="font-semibold text-ink-900">{f.q}</div>
+                    <div className="text-ink-700">{f.a}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              text("")
+            )
+          }
+        />
       </dl>
     </Card>
   );

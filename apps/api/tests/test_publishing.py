@@ -18,6 +18,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.catalogue.normalize import slugify
 from app.catalogue.schemas import NormalizedMedia, NormalizedOffer, NormalizedProduct
 from app.catalogue.services import CatalogueService
 from app.db.models import (
@@ -211,7 +212,11 @@ async def test_publish_create_update_and_no_duplicates(
     assert (await publisher().run(queued[0])).state == "done"
 
     body = store.products[str(pid)]["body"]
-    assert body["name"] == "Hades - Digital Key" and body["status"] == "publish" and body["slug"] == "hades"
+    assert (
+        body["name"] == "Hades - Digital Key"
+        and body["status"] == "publish"
+        and body["slug"] == "hades-digital-key"
+    )
     assert body["description"] == "<p>Para one.</p><p>Para two.</p>"
     prices = sorted(
         (v["attributes"]["Platform"], v["regular_price"], v["in_stock"]) for v in body["variants"]
@@ -364,10 +369,10 @@ async def test_one_listing_per_platform(
     assert r == {"enabled": True, "queued": True}
     assert (await publisher().run(queued[-1])).state == "done"
     main, switch = store.products[str(pid)]["body"], store.products[f"{pid}~switch"]["body"]
-    assert main["slug"] == "hades" and main["prune_variations"] is True
+    assert main["slug"] == slugify(main["name"]) and main["prune_variations"] is True
     assert [v["attributes"]["Platform"] for v in main["variants"]] == ["Steam"]
     assert [v["attributes"]["Platform"] for v in switch["variants"]] == ["Switch"]
-    assert switch["slug"] == "hades-switch" and switch["name"].endswith("(Switch)")
+    assert switch["slug"] == slugify(switch["name"]) and switch["name"].endswith("(Switch)")
     assert switch["sku"].endswith("-NSW") and switch["meta"]["listing_group"] == main["meta"]["listing_group"]
     async with get_sessionmaker()() as db:
         maps = {m.listing: m for m in (await db.execute(select(StorefrontProductMapping))).scalars()}
@@ -542,9 +547,9 @@ async def test_separate_listing_per_platform_edition_region_and_type(
     ext = {e.split("~")[1] if "~" in e else "": b["body"] for e, b in store.products.items()}
     assert set(ext) == {"", "switch", "steam-europe", "steam-global-gift"}
     # The original listing is Steam Global Key (Standard); each listing has exactly its one option.
-    assert ext[""]["slug"] == "hades" and len(ext[""]["variants"]) == 1
+    assert ext[""]["slug"] == slugify(ext[""]["name"]) and len(ext[""]["variants"]) == 1
     assert ext[""]["meta"]["listing_region"] == "Global" and ext[""]["meta"]["listing_type"] == "Key"
-    assert ext["steam-europe"]["slug"] == "hades-steam-europe"
+    assert ext["steam-europe"]["slug"] == slugify(ext["steam-europe"]["name"])
     assert ext["steam-europe"]["name"].endswith("(Europe) (Steam)")
     assert ext["steam-global-gift"]["meta"]["listing_type"] == "Gift"
     assert ext["steam-global-gift"]["name"].endswith("(Global) (Steam) Gift")
@@ -589,7 +594,7 @@ async def test_new_game_main_page_is_an_option_in_stock(
     )
     assert (await publisher().run(queued[-1])).state == "done"
     main = store.products[str(pid)]["body"]
-    assert main["slug"] == "hades" and main["meta"]["listing_region"] == "Europe"
+    assert main["slug"] == slugify(main["name"]) and main["meta"]["listing_region"] == "Europe"
 
     # Back in stock: the original page keeps Europe; Global gets its own page.
     async with get_sessionmaker()() as db:

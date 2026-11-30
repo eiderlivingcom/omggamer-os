@@ -6,6 +6,7 @@ sync_logs; the storefront product ID is saved in storefront_product_mappings.
 """
 
 import html
+import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.ai import markup
 from app.ai import settings as ai_settings
 from app.catalogue import listing_facts, regions, sku
 from app.catalogue.normalize import payload_checksum, slugify
@@ -435,13 +437,16 @@ async def build_payload(
         "external_id": listing_external_id(product, listing),
         "sku": listing_sku,
         "name": name,
-        "slug": product.slug if not listing else f"{product.slug}-{listing}",
+        # The permalink follows the store title. The store only uses it when it creates the product, so
+        # products already on the store keep their URL.
+        "slug": slugify(name)[:190],
         # A per-platform listing only has its platform's options: the store drops any others it still has.
         # Options the OS no longer sends (re-sorted, another platform's listing, held back) leave the store.
         "prune_variations": True,
         "status": status,
-        "short_description": content.short_description if content else "",
-        "description": (content.long_description or "").replace("\n\n", "</p><p>").join(["<p>", "</p>"])
+        "short_description": markup.short_html(content.short_description or "") if content else "",
+        # Markdown -> <h2>/<h3>, lists, tables; SEO metadata and writer notes are never published.
+        "description": markup.to_html(markup.clean_description(content.long_description or ""))
         if content and content.long_description
         else "",
         "categories": await category_paths(db, product.id),
@@ -490,12 +495,7 @@ async def build_payload(
                 name: regions.definition(name) for name in sorted({region_of[v.id] for v in variants})
             },
         },
-        "seo": {
-            "title": content.meta_title if content else "",
-            "description": content.meta_description if content else "",
-            # Only when there is one, so products without it keep their last-sync fingerprint.
-            **({"focus_keyword": content.focus_keyword} if content and content.focus_keyword else {}),
-        },
+        "seo": seo_payload(content),
         # Store page sections, in the meta keys the product page and its editor read. Sent only when the
         # content has them (content written before sections existed leaves the store's sections alone).
         **({"content_meta": section_meta(content.sections)} if content and content.sections else {}),
@@ -885,6 +885,29 @@ def _list_html(items: list[str], tag: str) -> str:
     return "".join(out)
 
 
+def seo_payload(content: Any) -> dict[str, str]:
+    """Rank Math values. Content written before the SEO fields were enforced may still hold them in a metadata
+    block inside the description: those values fill any field left empty."""
+    if content is None:
+        return {"title": "", "description": ""}
+    _, found = markup.split_seo(content.long_description or "")
+    title = (content.meta_title or "").strip() or found.get("meta_title", "")
+    desc = (content.meta_description or "").strip() or found.get("meta_description", "")
+    keyword = (content.focus_keyword or "").strip() or found.get("focus_keyword", "")
+    # The keyword only when there is one, so products without it keep their last-sync fingerprint.
+    return {"title": title, "description": desc, **({"focus_keyword": keyword} if keyword else {})}
+
+
+def faq_meta(items: Any) -> str:
+    """FAQ tab items as JSON for the store ([] or nothing clears the tab)."""
+    faq = [
+        {"q": str(i.get("q") or "").strip(), "a": str(i.get("a") or "").strip()}
+        for i in (items or [])
+        if isinstance(i, dict) and str(i.get("q") or "").strip() and str(i.get("a") or "").strip()
+    ]
+    return json.dumps(faq, ensure_ascii=False) if faq else ""
+
+
 def section_meta(sections: dict[str, Any]) -> dict[str, str]:
     """product_content.sections -> the store's meta keys (an empty value clears that section)."""
     s = sections or {}
@@ -900,6 +923,7 @@ def section_meta(sections: dict[str, Any]) -> dict[str, str]:
         "omg_delivery_note": str(s.get("delivery_note") or "").strip(),
         "omg_pills": ", ".join(items("product_pills")),
         "omg_metacritic": str(s.get("metacritic_score") or "").strip(),
+        "omg_faq": faq_meta(s.get("faq")),
     }
 
 

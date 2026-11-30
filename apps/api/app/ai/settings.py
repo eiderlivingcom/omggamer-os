@@ -72,7 +72,8 @@ Rules you must follow:
 - suggested_category must be exactly one of the categories listed in the input, or null.
 - Write in {language}. Brand voice: {brand_voice}
 - SEO requirements: {seo_requirements}
-- long_description is plain text with short paragraphs separated by blank lines. No HTML, no markdown.
+- long_description is Markdown for the product page: ## for section headings, ### for subsections, short
+  paragraphs, "-" bullet lists. No # (H1) heading: the product name is already the page heading.
 - tags: 3 to 10 short lowercase tags taken from the facts (genre, platform, edition, product type)."""
 
 DEFAULT_USER_TEMPLATE = """Facts about the product (JSON, from the supplier):
@@ -85,6 +86,16 @@ Original supplier description (plain text, may be empty):
 {description}
 
 Write the OMGGamer product content."""
+
+
+# Structure rules that hold on top of every prompt: they decide where each piece of the answer is published.
+OUTPUT_FORMAT = """Output format (always applies, also over the field instructions above):
+- SEO title, meta description and focus keyword go only in meta_title, meta_description and focus_keyword.
+  Never put SEO metadata, keyword lists, search intent, internal-linking ideas, sources or research notes in
+  long_description or any other customer-facing field.
+- long_description is Markdown: ## for main sections, ### for subsections, "-" lists, **bold** for emphasis.
+  Never use a single # heading.
+- Questions and answers for the FAQ tab go only in faq, not in long_description."""
 
 
 # One prompt per field of the AI answer, edited in AI Studio > Prompts. Each runs for the individual
@@ -113,9 +124,9 @@ FIELD_PROMPTS: list[dict[str, str]] = [
         "label": "Full description",
         "where": "Overview tab",
         "default": (
-            "Plain text, 3 to 5 short paragraphs separated by blank lines: what the game is, what "
-            "this edition or product includes, and how it is delivered and activated. No HTML, no "
-            "markdown."
+            "Markdown with ## section headings (for example About the game, What's included, Delivery "
+            "and activation) and ### subsections where useful; short paragraphs and - bullet lists. "
+            "Customer-facing copy only."
         ),
     },
     {
@@ -177,6 +188,17 @@ FIELD_PROMPTS: list[dict[str, str]] = [
         "default": (
             "The Metacritic score as a number only, and only when the facts or description give it. "
             "Otherwise an empty string."
+        ),
+    },
+    {
+        "key": "faq",
+        "label": "FAQ",
+        "where": "FAQ tab on the product page (and FAQ structured data)",
+        "default": (
+            "4 to 6 questions buyers ask before buying this product, each with a short, factual answer of "
+            "one to three sentences: what the product is, platform and region, how and when it is delivered, "
+            "how to activate it, and anything from the facts that matters before buying. Only facts from the "
+            "input."
         ),
     },
     {
@@ -248,6 +270,7 @@ def build_messages(
         "JSON answer; for that field it overrides any general rule above (for example about length, tone "
         "or format):\n" + "\n".join(f"- {k}: {v}" for k, v in field_prompts(settings).items())
     )
+    system += "\n\n" + OUTPUT_FORMAT
     user = render(prompt.user_template, values)
     return system, user, content_mod.schema_for(field_prompts(settings))
 

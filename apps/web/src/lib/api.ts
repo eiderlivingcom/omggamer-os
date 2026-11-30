@@ -200,6 +200,7 @@ export type ContentSections = {
   region_warning?: string;
   delivery_note?: string;
   metacritic_score?: string;
+  faq?: { q: string; a: string }[];
 };
 export type Content = {
   id: string;

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import markup
 from app.catalogue.normalize import fold, payload_checksum
 from app.db.models import Product, ProductCategory, ProductMedia, ProductVariant, SupplierProduct
 
@@ -34,11 +35,15 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "delivery_note",
         "product_pills",
         "metacritic_score",
+        "faq",
     ],
     "properties": {
         "title": {"type": "string", "description": "SEO-friendly product title"},
         "short_description": {"type": "string", "description": "One or two sentences"},
-        "long_description": {"type": "string", "description": "Plain text, short paragraphs"},
+        "long_description": {
+            "type": "string",
+            "description": "Markdown: ## section headings, ### subsections, short paragraphs, - lists",
+        },
         "meta_title": {"type": "string"},
         "meta_description": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
@@ -73,8 +78,20 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "delivery_note": {"type": "string"},
         "product_pills": {"type": "array", "items": {"type": "string"}},
         "metacritic_score": {"type": "string"},
+        # FAQ tab on the product page (and FAQPage structured data).
+        "faq": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["question", "answer"],
+                "properties": {"question": {"type": "string"}, "answer": {"type": "string"}},
+            },
+        },
     },
 }
+
+FAQ_MAX_ITEMS, FAQ_MAX_QUESTION, FAQ_MAX_ANSWER = 10, 200, 900
 
 
 def schema_for(field_prompts: dict[str, str]) -> dict[str, Any]:
@@ -321,6 +338,16 @@ def check(
             flags.append(f"suggested category '{cat}' does not exist")
         out["suggested_category"] = match
 
+    # SEO metadata, keyword lists and writer notes written into the description belong elsewhere.
+    raw_description = str(out.get("long_description") or "")
+    _, seo_found = markup.split_seo(raw_description)
+    out["long_description"] = markup.clean_description(raw_description)
+    for field, value in seo_found.items():
+        if not str(out.get(field) or "").strip():
+            out[field] = value
+    if seo_found:
+        flags.append("SEO metadata was written in the description (moved to the SEO fields)")
+
     title = str(out.get("title") or "").strip()
     if not title:
         raise ValueError("The model returned an empty title")
@@ -346,7 +373,7 @@ def check(
 
     out["sections"], section_flags = clean_sections(out, facts, description)
     flags += section_flags
-    for k in SECTIONS:
+    for k in (*SECTIONS, "faq"):
         out.pop(k, None)
     keyword = re.sub(r"\s+", " ", plain_text(str(out.get("focus_keyword") or ""))).strip()[:120]
     out["focus_keyword"] = keyword
@@ -378,6 +405,15 @@ def clean_sections(
         if not (score.isdigit() and 0 < int(score) <= 100 and "metacritic" in corpus and score in corpus):
             flags.append(f"Metacritic score '{score}' is not in the supplier data (removed)")
             sections["metacritic_score"] = ""
+    faq: list[dict[str, str]] = []
+    for item in out.get("faq") or []:
+        if not isinstance(item, dict):
+            continue
+        q = markup.strip_markdown(str(item.get("question") or ""))[:FAQ_MAX_QUESTION]
+        a = markup.strip_markdown(str(item.get("answer") or ""))[:FAQ_MAX_ANSWER]
+        if q and a and fold(q) not in {fold(f["q"]) for f in faq}:
+            faq.append({"q": q, "a": a})
+    sections["faq"] = faq[:FAQ_MAX_ITEMS]
     if len(sections["delivery_note"]) > 60:
         flags.append(f"delivery note is {len(sections['delivery_note'])} characters (limit 60)")
     return sections, flags
