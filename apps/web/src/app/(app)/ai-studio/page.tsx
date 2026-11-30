@@ -339,8 +339,8 @@ const PROVIDERS: Record<Provider, { label: string; base_url: string; model: stri
   gemini: {
     label: "Google AI Studio (Gemini)",
     base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
-    model: "gemini-2.5-flash",
-    modelHint: "A Gemini model id from aistudio.google.com, e.g. gemini-2.5-flash, gemini-2.5-pro or gemini-3.8-flash. Gemini thinks before answering and that counts toward Maximum output tokens: use 8000 or more.",
+    model: "gemini-3.8-flash",
+    modelHint: "gemini-3.8-flash (recommended), gemini-3.5-flash, gemini-3.1-pro-preview for the best writing, or gemini-3.5-flash-lite for the fastest and cheapest. Gemini 2.5 models are closed to new keys. Gemini thinks before answering and that counts toward Maximum output tokens: keep it at 8000 or more.",
   },
 };
 
@@ -377,7 +377,13 @@ function SettingsForm({ initial, onSaved }: { initial: Settings; onSaved: () => 
             value={s.provider}
             onChange={(e) => {
               const provider = e.target.value as Provider;
-              setS({ ...s, provider, base_url: "", model: PROVIDERS[provider].model });
+              setS({
+                ...s,
+                provider,
+                base_url: "",
+                model: PROVIDERS[provider].model,
+                max_output_tokens: provider === "gemini" ? Math.max(s.max_output_tokens, 8000) : s.max_output_tokens,
+              });
             }}
             className="mt-1 h-9 w-full rounded-md border border-ink-200 bg-white px-2 text-sm font-normal"
           >

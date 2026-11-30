@@ -226,7 +226,14 @@ async def put_credentials(
     await ai_settings.set_api_key(db, body.api_key, provider)
     if provider != active and not await ai_settings.api_key(db, active):
         # The provider in use has no key: start using the one that was just added.
-        switch = {"provider": provider, "model": ai_settings.PROVIDERS[provider]["model"], "base_url": ""}
+        switch: dict[str, object] = {
+            "provider": provider,
+            "model": ai_settings.PROVIDERS[provider]["model"],
+            "base_url": "",
+        }
+        if provider == "gemini":  # Gemini's thinking counts toward the output limit
+            current = await ai_settings.get_settings(db)
+            switch["max_output_tokens"] = max(int(current.get("max_output_tokens") or 0), 8000)
         await ai_settings.save_settings(db, switch, actor.id)
     label = ai_settings.PROVIDERS[provider]["label"]
     await record(
