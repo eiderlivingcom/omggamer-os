@@ -32,7 +32,7 @@ html body .wc-block-components-express-payment--checkout .wc-block-components-ex
 /* Link and Amazon Pay are payment options in the list already: no second button for them here. */
 html body #express-payment-method-express_checkout_element_link,html body #express-payment-method-express_checkout_element_amazonPay,html body li[id*="amazon_pay"]{display:none!important}
 /* Nothing to show (no wallet on this device): no label, no gap. */
-html body .wc-block-checkout__form>div.omg-no-wallet{display:none!important}
+html body .wc-block-checkout__form>div.omg-no-wallet{height:0!important;overflow:hidden!important;margin:0!important;padding:0!important}
 </style>
 <script id="omg-checkout-wallets-js">
 (function(){
