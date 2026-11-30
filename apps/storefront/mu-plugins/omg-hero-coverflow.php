@@ -6,7 +6,7 @@
  *              the middle. It reuses the existing hero slides (and banners from OMGGamer OS) and the existing
  *              slider script (autoplay, arrows, dots, swipe); this only lays the slides out around the active one.
  *              The PRO and first-order cards move into a row under the carousel.
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 
 if (!defined('ABSPATH')) {
@@ -54,6 +54,8 @@ html body #omg-hs.omg-cf .omg-hs-slide.is-near{flex-grow:1}
 html body #omg-hs.omg-cf .omg-hs-slide.is-far{display:none!important}
 html body #omg-hs.omg-cf .omg-hs-copy{max-width:100%!important}
 html body #omg-hs.omg-cf .omg-hs-title{font-size:28px!important}
+html body #omg-hs.omg-cf .omg-hs-cta{white-space:nowrap;height:46px;padding:0 18px;font-size:14px}
+html body #omg-hs.omg-cf .omg-hs-slide.is-near{flex-grow:.7}
 html body #omg-hs.omg-cf .omg-hs-arr{display:none}
 }
 @media (prefers-reduced-motion:reduce){html body #omg-hs.omg-cf .omg-hs-slide,html body #omg-hs.omg-cf .omg-hs-copy{transition:none!important}}
