@@ -130,7 +130,9 @@ def recover_ai_jobs() -> int:
         s.commit()
     redis_sync.Redis.from_url(settings.redis_url).delete(SLOTS_KEY)
     if ids:
-        enqueue(ids)
+        # They had already started (the queue was running, or they were picked with Run now): finish them
+        # even if the queue has been paused since.
+        enqueue(ids, force=True)
         log.warning("ai_jobs_recovered_on_start", jobs=len(ids))
     return len(ids)
 

@@ -102,7 +102,8 @@ class AiRunner:
     async def _process(self, db: AsyncSession, job: AiJob, settings: dict) -> AiOutcome:  # type: ignore[type-arg]
         job.status = "running"
         job.attempts += 1
-        job.started_at = job.started_at or now()
+        job.started_at = now()  # this attempt: "another worker is writing it" is judged from it
+        job.error_message = None  # an old note (quota wait, restart) no longer applies once it runs
         await db.commit()
 
         product = await db.get(Product, job.product_id) if job.product_id else None

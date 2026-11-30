@@ -217,6 +217,11 @@ export default function AiStudioPage() {
           <p className="mt-3 text-xs text-ink-500">
             Picks products without AI content, newest first. To regenerate specific products, select them in the Catalogue and use “Regenerate”. Products whose supplier facts have not changed are skipped automatically.
           </p>
+          {ov && (
+            <p className="mt-2 text-xs font-medium text-ink-700">
+              Jobs use {PROVIDERS[ov.settings.provider]?.label ?? ov.settings.provider} · {ov.settings.model}. Change it under Settings.
+            </p>
+          )}
         </Card>
       )}
 
