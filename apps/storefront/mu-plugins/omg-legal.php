@@ -22,7 +22,8 @@ final class OMG_Legal
         'name' => 'XGamer Labs Private Limited',
         'brand' => 'OMGGamer',
         'address' => "2nd Floor, 281/174 Rajpur Road\nDehradun, Uttarakhand\nIndia 248009",
-        'email' => 'hello@omggamer.com',
+        'email' => 'legal@omggamer.com',
+        'support_email' => 'support@omggamer.email',
         'phone' => '',
         'cin' => '',
         'gstin' => '',
@@ -33,7 +34,8 @@ final class OMG_Legal
         'name' => 'Company name',
         'brand' => 'Store name',
         'address' => 'Registered address',
-        'email' => 'Contact and legal email',
+        'email' => 'Legal email (terms, privacy, DSA, legal notice)',
+        'support_email' => 'Support email (refunds, buyer protection, receipts)',
         'phone' => 'Phone (optional)',
         'cin' => 'Corporate Identity Number (CIN, optional)',
         'gstin' => 'GSTIN (optional)',
@@ -89,8 +91,10 @@ final class OMG_Legal
         if ($f === 'address_inline') {
             return esc_html(preg_replace('/\s*\n\s*/', ', ', self::get('address')));
         }
-        if ($f === 'email') {
-            $e = self::get('email');
+        if ($f === 'email' || $f === 'support_email') {
+            // Refund and buyer-protection pages are about orders: they show the support address.
+            $support = $f === 'support_email' || (function_exists('is_page') && is_page(['refund-policy', 'buyer-protection']));
+            $e = $support ? self::get('support_email') : self::get('email');
             return $a['link'] === '1' ? '<a href="mailto:' . esc_attr($e) . '">' . esc_html($e) . '</a>' : esc_html($e);
         }
         if ($f === 'grievance') {
