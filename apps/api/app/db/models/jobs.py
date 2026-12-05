@@ -113,6 +113,8 @@ class AiJob(UUIDPk, Timestamps, Base):
         ForeignKey("products.id", ondelete="CASCADE"), index=True
     )
     task: Mapped[str] = mapped_column(String(40), nullable=False, default="content")
+    # Set when the job writes one store listing's own content ("" is the main listing); None: the product's.
+    listing: Mapped[str | None] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     model: Mapped[str | None] = mapped_column(String(80))

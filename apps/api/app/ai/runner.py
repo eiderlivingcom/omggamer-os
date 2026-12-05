@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.ai import content as content_mod
+from app.ai import listings as listing_mod
 from app.ai import settings as ai_settings
 from app.ai.openai_client import (
     AiAuthError,
@@ -110,7 +111,16 @@ class AiRunner:
         if product is None or product.product_status in ("merged", "archived"):
             return await self._complete(db, job, "skipped_no_data", "Product is missing, merged or archived")
 
-        facts, description, _ = await content_mod.gather(db, product)
+        spec = None
+        if job.listing is not None:
+            spec = next(
+                (s for s in await listing_mod.listing_specs(db, product) if s[0] == job.listing), None
+            )
+            if spec is None:
+                return await self._complete(db, job, "skipped_no_data", "This listing no longer exists")
+        facts, description, _ = await content_mod.gather(db, product, only=spec[3] if spec else None)
+        if spec:
+            facts["listing_title"] = spec[2]
         if not facts["supplier_titles"]:
             return await self._complete(db, job, "skipped_no_data", "No supplier data to write from")
         digest = content_mod.source_hash(facts, description)
@@ -119,7 +129,7 @@ class AiRunner:
         # next run.
         prompt_version = f"content-v{prompt.version}-f{ai_settings.field_prompts_digest(settings)}-p2"
         locale = str(settings.get("locale") or "en")
-        current = await ContentRepository(db).current(product.id, locale)
+        current = None if spec else await ContentRepository(db).current(product.id, locale)
         if (
             job.task == "content"
             and current is not None
@@ -135,6 +145,8 @@ class AiRunner:
         categories = await content_mod.category_names(db)
         values = await prompt_values(db, product, settings, facts, description)
         system, user, schema = ai_settings.build_messages(prompt, values, settings)
+        if spec:
+            user += listing_mod.instructions(spec[2], spec[1])
         model = str(settings["model"])
         temperature = float(settings["temperature"]) if settings.get("send_temperature", True) else None
 
@@ -202,6 +214,33 @@ class AiRunner:
 
         missing = clean.pop("missing_information")
         flags_all = flags + [f"missing: {m}" for m in missing]
+        if spec:
+            auto = should_auto_approve(await automation_settings(db), product.product_type, flags_all)
+            await listing_mod.replace(
+                db,
+                product.id,
+                locale,
+                spec[0],
+                {
+                    "title": spec[2],
+                    "short_description": clean["short_description"],
+                    "long_description": clean["long_description"],
+                    "meta_title": clean["meta_title"],
+                    "meta_description": clean["meta_description"],
+                    "focus_keyword": clean["focus_keyword"] or None,
+                    "sections": clean["sections"],
+                    "tags": clean["tags"],
+                    "image_alt_text": clean["image_alt_text"],
+                    "review_flags": flags_all,
+                    "content_status": "approved" if auto else "pending_review",
+                    "model": result.model,
+                    "prompt_version": prompt_version,
+                    "source_hash": digest,
+                    "generated_at": now(),
+                    "ai_job_id": job.id,
+                },
+            )
+            return await self._complete(db, job, "flagged" if flags_all else "generated", None)
         version = await ContentRepository(db).add_version(
             product.id,
             locale,

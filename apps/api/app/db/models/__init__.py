@@ -1,4 +1,5 @@
 from app.db.models.catalogue import (
+    ListingContent,
     MatchSuggestion,
     Product,
     ProductAlias,
@@ -53,6 +54,7 @@ __all__ = [
     "ImportJob",
     "ImportLog",
     "IntegrationCredential",
+    "ListingContent",
     "MatchSuggestion",
     "Notification",
     "Order",

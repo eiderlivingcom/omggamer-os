@@ -17,6 +17,7 @@ import {
   type PublishingHistory,
   type SupplierProductDetail,
 } from "@/lib/api";
+import { ListingsPanel, useListings } from "@/components/listing-content";
 import { Markdown } from "@/components/markdown";
 import { useSession } from "@/lib/session";
 
@@ -232,6 +233,7 @@ export default function ProductPage() {
   const { can } = useSession();
   const [p, setP] = useState<ProductDetail | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
+  const { listings, load: reloadListings } = useListings(id, tab === "ai");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [original, setOriginal] = useState<SupplierProductDetail | null>(null);
@@ -468,41 +470,55 @@ export default function ProductPage() {
 
       {tab === "ai" && (
         <div className="space-y-6">
+          <Card title="Original (supplier)">
+            {original || p.supplier_products[0] ? (
+              <>
+                <h3 className="font-semibold text-ink-900">{original?.original_title ?? p.supplier_products[0]?.original_title}</h3>
+                <p className="mt-2 max-h-72 overflow-auto whitespace-pre-line text-sm text-ink-700">{plain(original?.original_description) || ""}</p>
+              </>
+            ) : (
+              <p className="text-sm text-ink-400">No supplier data.</p>
+            )}
+          </Card>
+          {listings && listings.length > 0 && (
+            <ListingsPanel p={p} listings={listings} reload={reloadListings} canWrite={can("content:write")} canApprove={can("publishing:approve")} />
+          )}
           {!c ? (
             <Card><Empty title="No AI content yet">Use “Generate AI content”. The supplier’s original text stays untouched either way.</Empty></Card>
           ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <Card title="Original (supplier)">
-                <h3 className="font-semibold text-ink-900">{original?.original_title ?? p.supplier_products[0]?.original_title}</h3>
-                <p className="mt-2 whitespace-pre-line text-sm text-ink-700">{plain(original?.original_description) || "—"}</p>
-              </Card>
-              <Card title={`AI version ${c.version}`} aside={<AiStatus value={c.content_status} />}>
-                <h3 className="font-semibold text-ink-900">{c.title ?? "—"}</h3>
-                {c.short_description && <p className="mt-2 text-sm font-medium text-ink-800">{c.short_description}</p>}
-                <div className="mt-2">
-                  {!c.long_description ? (
-                    <p className="text-sm text-ink-700">—</p>
-                  ) : /<\/?(p|h\d|ul|ol|li|br|div)\b/i.test(c.long_description) ? (
-                    <p className="whitespace-pre-line text-sm text-ink-700">{plain(c.long_description)}</p>
-                  ) : (
-                    <Markdown text={c.long_description} />
-                  )}
-                </div>
-                {c.tags.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1">{c.tags.map((t) => <Pill key={t}>{t}</Pill>)}</div>
-                )}
-                <p className="mt-4 text-xs text-ink-500">
-                  {c.model ?? "manual"}{c.prompt_version ? ` · prompt ${c.prompt_version}` : ""} · {fmtDate(c.generated_at)}
-                </p>
-                {Array.isArray(c.review_flags) && (c.review_flags as string[]).length > 0 && (
-                  <div className="mt-3">
-                    <Notice tone="bad">Needs a check: {(c.review_flags as string[]).join("; ")}</Notice>
+            <details className="rounded-xl" open={!listings || listings.length === 0}>
+              <summary className="cursor-pointer rounded-xl border border-ink-100 bg-white px-5 py-3 text-sm font-semibold text-ink-900">
+                {listings && listings.length > 0 ? "Product-wide AI text (used by a listing until its own text is approved)" : `AI version ${c.version}`}
+              </summary>
+              <div className="mt-3 space-y-6">
+                <Card title={`AI version ${c.version}`} aside={<AiStatus value={c.content_status} />}>
+                  <h3 className="font-semibold text-ink-900">{c.title ?? "—"}</h3>
+                  {c.short_description && <p className="mt-2 text-sm font-medium text-ink-800">{c.short_description}</p>}
+                  <div className="mt-2">
+                    {!c.long_description ? (
+                      <p className="text-sm text-ink-700">—</p>
+                    ) : /<\/?(p|h\d|ul|ol|li|br|div)\b/i.test(c.long_description) ? (
+                      <p className="whitespace-pre-line text-sm text-ink-700">{plain(c.long_description)}</p>
+                    ) : (
+                      <Markdown text={c.long_description} />
+                    )}
                   </div>
-                )}
-              </Card>
-            </div>
+                  {c.tags.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1">{c.tags.map((t) => <Pill key={t}>{t}</Pill>)}</div>
+                  )}
+                  <p className="mt-4 text-xs text-ink-500">
+                    {c.model ?? "manual"}{c.prompt_version ? ` · prompt ${c.prompt_version}` : ""} · {fmtDate(c.generated_at)}
+                  </p>
+                  {Array.isArray(c.review_flags) && (c.review_flags as string[]).length > 0 && (
+                    <div className="mt-3">
+                      <Notice tone="bad">Needs a check: {(c.review_flags as string[]).join("; ")}</Notice>
+                    </div>
+                  )}
+                </Card>
+                <SectionsCard s={c.sections ?? {}} />
+              </div>
+            </details>
           )}
-          {c && <SectionsCard s={c.sections ?? {}} />}
           <Card title="Version history">
             {!versions ? <div className="h-16 animate-pulse rounded-lg bg-ink-50" /> : versions.length === 0 ? <Empty title="No versions" /> : (
               <ul className="divide-y divide-ink-100 text-sm">
@@ -622,6 +638,8 @@ export default function ProductPage() {
   );
 }
 
+const PRODUCT_TYPES = ["game", "dlc", "software", "gift_card", "game_currency", "game_account", "subscription", "hardware", "accessory"];
+
 function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Promise<void>; canEdit: boolean }) {
   const [form, setForm] = useState({
     canonical_title: p.canonical_title,
@@ -630,6 +648,7 @@ function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Pr
     brand: p.brand ?? "",
     release_date: p.release_date ?? "",
     preorder_enabled: p.preorder_enabled ?? true,
+    product_type: p.product_type,
   });
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
 
@@ -646,6 +665,7 @@ function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Pr
           brand: form.brand || null,
           release_date: form.release_date || null,
           preorder_enabled: form.preorder_enabled,
+          product_type: form.product_type,
         },
       });
       setMsg({ tone: "ok", text: "Saved. Supplier data is unchanged; these edits are kept on future imports." });
@@ -663,6 +683,13 @@ function Overview({ p, onSaved, canEdit }: { p: ProductDetail; onSaved: () => Pr
       <Card title="Product facts">
         <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2"><Field label="Title" value={form.canonical_title} onChange={(e) => setForm({ ...form, canonical_title: e.target.value })} disabled={!canEdit} required /></div>
+          <label className="block text-xs font-semibold text-ink-700 sm:col-span-2">
+            Product type
+            <select value={form.product_type} onChange={(e) => setForm({ ...form, product_type: e.target.value })} disabled={!canEdit} className="mt-1 h-10 w-full rounded-lg border border-ink-200 bg-white px-3 text-sm font-normal">
+              {PRODUCT_TYPES.map((t) => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
+            </select>
+            <span className="mt-1 block font-normal text-ink-500">Decides the wording on the store: a currency gets “Top-up”, a game “Digital Key”.</span>
+          </label>
           <Field label="Developer" value={form.developer} onChange={(e) => setForm({ ...form, developer: e.target.value })} disabled={!canEdit} />
           <Field label="Publisher" value={form.publisher} onChange={(e) => setForm({ ...form, publisher: e.target.value })} disabled={!canEdit} />
           <Field label="Brand" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} disabled={!canEdit} />

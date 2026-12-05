@@ -9,12 +9,13 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select, func, insert, literal, select, update
 
+from app.ai import listings as listing_mod
 from app.ai import queue as ai_queue
 from app.ai import settings as ai_settings
 from app.ai.openai_client import AiError, OpenAIClient
 from app.core.deps import DB, CurrentUser, require
 from app.core.errors import AppError
-from app.db.models import AiJob, AiPrompt, Product, ProductContent, User
+from app.db.models import AiJob, AiPrompt, ListingContent, Product, ProductContent, User
 from app.db.models.jobs import ACTIVE_JOB_STATUSES
 from app.modules.audit.service import record
 
@@ -723,3 +724,173 @@ async def costs(
         cost_per_product=(total / products).quantize(Decimal("0.000001")) if products else Decimal("0"),
         failed_requests=failed,
     )
+
+
+# ------------------------------------------------------------------ content per store listing
+
+
+class ListingOut(BaseModel):
+    listing: str
+    title: str
+    label: str
+    variants: int
+    job_status: str | None = None
+    job_error: str | None = None
+    content: dict[str, Any] | None = None
+
+
+class ListingsIn(BaseModel):
+    # Listing keys ("" is the main listing); empty list or omitted: every listing.
+    listings: list[str] | None = Field(default=None, max_length=500)
+    # Only listings that have no content yet.
+    missing_only: bool = False
+
+
+async def _product(db: DB, product_id: uuid.UUID) -> Product:
+    product = await db.get(Product, product_id)
+    if product is None:
+        raise AppError(404, "not_found", "Product not found")
+    return product
+
+
+@router.get("/products/{product_id}/listings", response_model=list[ListingOut])
+async def product_listings(product_id: uuid.UUID, db: DB, _: CurrentUser) -> list[ListingOut]:
+    product = await _product(db, product_id)
+    locale = str((await ai_settings.get_settings(db)).get("locale") or "en")
+    contents = {
+        c.listing: c
+        for c in (
+            await db.execute(
+                select(ListingContent).where(
+                    ListingContent.product_id == product.id, ListingContent.locale == locale
+                )
+            )
+        ).scalars()
+    }
+    jobs: dict[str, AiJob] = {}
+    for j in (
+        await db.execute(
+            select(AiJob)
+            .where(AiJob.product_id == product.id, AiJob.listing.is_not(None))
+            .order_by(AiJob.created_at)
+        )
+    ).scalars():
+        jobs[str(j.listing)] = j
+    out = []
+    for key, group, title, ids in await listing_mod.listing_specs(db, product):
+        c = contents.get(key)
+        job = jobs.get(key)
+        out.append(
+            ListingOut(
+                listing=key,
+                title=title,
+                label=str(group),
+                variants=len(ids),
+                job_status=job.status if job else None,
+                job_error=job.error_message if job and job.status in ("failed", "queued", "paused") else None,
+                content=None
+                if c is None
+                else {
+                    "title": c.title,
+                    "short_description": c.short_description,
+                    "long_description": c.long_description,
+                    "meta_title": c.meta_title,
+                    "meta_description": c.meta_description,
+                    "focus_keyword": c.focus_keyword,
+                    "sections": c.sections,
+                    "tags": c.tags,
+                    "image_alt_text": c.image_alt_text,
+                    "review_flags": c.review_flags,
+                    "content_status": c.content_status,
+                    "model": c.model,
+                    "generated_at": c.generated_at.isoformat() if c.generated_at else None,
+                },
+            )
+        )
+    return out
+
+
+@router.post("/products/{product_id}/listings/generate", response_model=dict[str, Any])
+async def generate_listings(
+    product_id: uuid.UUID, body: ListingsIn, request: Request, db: DB, actor: User = require("content:write")
+) -> dict[str, Any]:
+    product = await _product(db, product_id)
+    if not await ai_settings.api_key(db):
+        raise AppError(409, "not_configured", "No AI API key is stored (Settings > API credentials).")
+    locale = str((await ai_settings.get_settings(db)).get("locale") or "en")
+    specs = await listing_mod.listing_specs(db, product)
+    wanted = set(body.listings) if body.listings else None
+    have = {
+        c
+        for c in (
+            await db.execute(
+                select(ListingContent.listing).where(
+                    ListingContent.product_id == product.id, ListingContent.locale == locale
+                )
+            )
+        ).scalars()
+    }
+    busy = {
+        str(x)
+        for x in (
+            await db.execute(
+                select(AiJob.listing).where(
+                    AiJob.product_id == product.id,
+                    AiJob.listing.is_not(None),
+                    AiJob.status.in_(ACTIVE_JOB_STATUSES),
+                )
+            )
+        ).scalars()
+    }
+    jobs = []
+    for key, _group, _title, _ids in specs:
+        if (wanted is not None and key not in wanted) or key in busy or (body.missing_only and key in have):
+            continue
+        job = AiJob(
+            product_id=product.id, task="regenerate", listing=key, status="queued", created_by=actor.id
+        )
+        db.add(job)
+        jobs.append(job)
+    await db.flush()
+    ids = [j.id for j in jobs]
+    await record(
+        db,
+        "ai.listings",
+        actor=actor,
+        entity_type="product",
+        entity_id=str(product.id),
+        summary=f"Queued AI content for {len(ids)} listings",
+        request=request,
+    )
+    await db.commit()
+    ai_queue.enqueue(ids)
+    return {"queued": len(ids), "listings": len(specs)}
+
+
+@router.post("/products/{product_id}/listings/approve", response_model=dict[str, Any])
+async def approve_listings(
+    product_id: uuid.UUID,
+    body: ListingsIn,
+    request: Request,
+    db: DB,
+    actor: User = require("publishing:approve"),
+) -> dict[str, Any]:
+    product = await _product(db, product_id)
+    stmt = update(ListingContent).where(
+        ListingContent.product_id == product.id, ListingContent.content_status != "approved"
+    )
+    if body.listings:
+        stmt = stmt.where(ListingContent.listing.in_(body.listings))
+    res = await db.execute(stmt.values(content_status="approved").returning(ListingContent.id))
+    n = len(list(res.scalars()))
+    await record(
+        db,
+        "ai.listings_approved",
+        actor=actor,
+        entity_type="product",
+        entity_id=str(product.id),
+        summary=f"Approved AI content of {n} listings",
+        request=request,
+    )
+    await db.commit()
+    return {"approved": n}

@@ -411,3 +411,33 @@ class MatchSuggestion(UUIDPk, Timestamps, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", index=True)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ListingContent(UUIDPk, Timestamps, Base):
+    """AI content for one store listing (platform + edition + region + type), replaced when rewritten."""
+
+    __tablename__ = "listing_content"
+    __table_args__ = (UniqueConstraint("product_id", "locale", "listing", name="uq_listing_content_listing"),)
+    product_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False
+    )
+    locale: Mapped[str] = mapped_column(String(10), nullable=False)
+    listing: Mapped[str] = mapped_column(String(60), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    short_description: Mapped[str | None] = mapped_column(Text)
+    long_description: Mapped[str | None] = mapped_column(Text)
+    meta_title: Mapped[str | None] = mapped_column(String(300))
+    meta_description: Mapped[str | None] = mapped_column(String(500))
+    focus_keyword: Mapped[str | None] = mapped_column(String(120))
+    sections: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    tags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    image_alt_text: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    review_flags: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    content_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending_review")
+    model: Mapped[str | None] = mapped_column(String(80))
+    prompt_version: Mapped[str | None] = mapped_column(String(40))
+    source_hash: Mapped[str | None] = mapped_column(String(64))
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ai_job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_jobs.id", ondelete="SET NULL"))

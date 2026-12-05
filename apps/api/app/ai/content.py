@@ -142,11 +142,16 @@ def _uniq(values: list[Any]) -> list[str]:
     return out
 
 
-async def gather(db: AsyncSession, product: Product) -> tuple[dict[str, Any], str, list[str]]:
-    """Facts for the prompt, the supplier description and the image URLs. Prices are deliberately left out."""
+async def gather(
+    db: AsyncSession, product: Product, only: set[uuid.UUID] | None = None
+) -> tuple[dict[str, Any], str, list[str]]:
+    """Facts for the prompt, the supplier description and the image URLs. Prices are deliberately left out.
+    only: the variants of one store listing, so its facts (platform, edition, region...) are its own."""
     variants = list(
         (await db.execute(select(ProductVariant).where(ProductVariant.product_id == product.id))).scalars()
     )
+    if only is not None:
+        variants = [v for v in variants if v.id in only]
     sps = list(
         (
             await db.execute(
@@ -156,6 +161,8 @@ async def gather(db: AsyncSession, product: Product) -> tuple[dict[str, Any], st
             )
         ).scalars()
     )
+    if only is not None:
+        sps = [sp for sp in sps if sp.variant_id in only] or sps
     media = list(
         (
             await db.execute(
@@ -186,7 +193,7 @@ async def gather(db: AsyncSession, product: Product) -> tuple[dict[str, Any], st
         "editions": _uniq([v.edition for v in variants]) or ["Standard"],
         "regions": _uniq([v.region for v in variants]),
         "activation": _uniq([v.activation_type for v in variants]),
-        "languages": languages,
+        "languages": languages or ["English"],  # suppliers often send none: keys play in English
         "genres": genres,
         "developer": product.developer,
         "publisher": product.publisher,

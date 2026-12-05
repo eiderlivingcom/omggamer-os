@@ -24,6 +24,7 @@ from app.catalogue.normalize import payload_checksum, slugify
 from app.core.logging import log
 from app.db.models import (
     AppSetting,
+    ListingContent,
     Product,
     ProductCategory,
     ProductCategoryMapping,
@@ -357,7 +358,7 @@ async def build_payload(
         )
 
     locale = str((await ai_settings.get_settings(db)).get("locale") or "en")
-    content = (
+    content: Any = (
         await db.execute(
             select(ProductContent).where(
                 ProductContent.product_id == product.id,
@@ -391,6 +392,22 @@ async def build_payload(
     )
     alt = (content.image_alt_text if content else {}) or {}
     info = (content.structured_info if content else {}) or {}
+    # This listing's own AI content (its texts, FAQ, SEO and image alt text), once approved.
+    own = None
+    if group is not None:
+        own = (
+            await db.execute(
+                select(ListingContent).where(
+                    ListingContent.product_id == product.id,
+                    ListingContent.locale == locale,
+                    ListingContent.listing == listing,
+                    ListingContent.content_status == "approved",
+                )
+            )
+        ).scalar_one_or_none()
+    if own is not None:
+        content = own
+        alt = own.image_alt_text or {}
 
     dims = {"Platform": "platform", "Edition": "edition", "Region": "region", "Type": "activation_type"}
     used = {name for name, attr in dims.items() if any(getattr(v, attr) for v in variants)}
@@ -417,6 +434,13 @@ async def build_payload(
         ("Developer", product.developer),
         ("Publisher", product.publisher),
         ("Genre", ", ".join(info.get("genres") or [])),
+        (
+            "Languages",
+            ", ".join(
+                info.get("languages")
+                or ([] if product.product_type in ("hardware", "accessory") else ["English"])
+            ),
+        ),
         ("Activation", ", ".join(sorted({v.activation_type for v in variants if v.activation_type}))),
         ("Activates on", ", ".join(activates_on)),
     ):
@@ -444,9 +468,10 @@ async def build_payload(
         listing_sku = f"{variants[0].sku}-L"
     short = content.short_description if content else ""
     seo = seo_payload(content)
-    keyword = content.focus_keyword if content else None
-    if group is not None and content is not None:
-        # Search texts and the short line are per listing too; the AI's describe a single version.
+    keyword: str | None = content.focus_keyword if content else None
+    if group is not None and content is not None and own is None:
+        # Without its own copy: search texts and the short line are built per listing, since the product's
+        # AI text describes a single version.
         short = f"{name}. Delivered digitally to your email and account dashboard."
         seo = {
             "title": name,
@@ -457,6 +482,8 @@ async def build_payload(
             keyword = titles.game_name(product.canonical_title)  # other listings: game + their own options
         else:
             keyword = seo["focus_keyword"]
+    elif group is not None and own is not None:
+        keyword = titles.game_name(product.canonical_title) if listing else own.focus_keyword
     return {
         "external_id": listing_external_id(product, listing),
         "sku": listing_sku,
