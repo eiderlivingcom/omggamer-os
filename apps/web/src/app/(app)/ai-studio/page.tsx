@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { MediaPanel } from "@/components/media-panel";
+import { PublishingPanel } from "@/components/publishing-panel";
 import { Button, Card, Empty, Notice, PageHeader, Pill, Stat, cx, fmtDate } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -60,6 +62,10 @@ type Costs = {
 };
 type Prompt = { id: string; version: number; system_prompt: string; user_template: string; is_active: boolean; notes: string | null; created_at: string };
 
+const TAB_KEYS = ["queue", "media", "publishing", "costs", "settings", "prompts"] as const;
+type Tab = (typeof TAB_KEYS)[number];
+const TAB_LABELS: Record<Tab, string> = { queue: "AI log", media: "Media", publishing: "Publishing", costs: "Costs", settings: "Settings", prompts: "Prompts" };
+
 const usd = (v: string | number) => `$${Number(v).toFixed(Number(v) < 1 ? 4 : 2)}`;
 const STATUS_TONE: Record<string, "ok" | "warn" | "bad" | "info" | "muted"> = {
   queued: "info", running: "info", paused: "warn", completed: "ok", failed: "bad", cancelled: "muted",
@@ -71,7 +77,10 @@ export default function AiStudioPage() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [costs, setCosts] = useState<Costs | null>(null);
   const [filter, setFilter] = useState("");
-  const [tab, setTab] = useState<"queue" | "costs" | "settings" | "prompts">("queue");
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("tab");
+    return TAB_KEYS.find((k) => k === t) ?? "queue";
+  });
   const [count, setCount] = useState(50);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -138,6 +147,14 @@ export default function AiStudioPage() {
     }
   }
 
+  function go(t: Tab) {
+    setTab(t);
+    setError(null);
+    setNotice(null);
+    window.history.replaceState(null, "", t === "queue" ? window.location.pathname : `?tab=${t}`);
+  }
+
+  const aiTab = tab !== "media" && tab !== "publishing";
   const write = can("content:write");
   const ready = ov?.key.configured;
 
@@ -148,6 +165,25 @@ export default function AiStudioPage() {
         description="Generates OMGGamer product copy from supplier facts with the AI provider chosen in Settings (OpenAI, Google AI Studio, or free models through OmniRoute). Original supplier data is never changed, and every result waits for approval."
         actions={ov && <Pill tone={ov.paused ? "warn" : ov.key.status === "connected" ? "ok" : "muted"}>{ov.paused ? "Paused" : ov.key.configured ? `${ov.key.label} · ${ov.settings.model}` : `No ${ov.key.label} key`}</Pill>}
       />
+      <div className="mb-5 flex gap-1 overflow-x-auto border-b border-ink-100" role="tablist">
+        {TAB_KEYS.filter((t) => can("ai:manage") || (t !== "settings" && t !== "prompts")).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => go(t)}
+            className={cx("whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium", tab === t ? "border-brand-600 text-brand-700" : "border-transparent text-ink-500 hover:text-ink-900")}
+          >
+            {TAB_LABELS[t]}
+          </button>
+        ))}
+      </div>
+      {tab === "media" && <MediaPanel />}
+      {tab === "publishing" && <PublishingPanel />}
+
+      {aiTab && (
+        <>
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {ov?.settings.cooldown_until && new Date(ov.settings.cooldown_until) > new Date() && (
         <div className="mb-4">
@@ -225,17 +261,8 @@ export default function AiStudioPage() {
         </Card>
       )}
 
-      <div className="mb-5 flex gap-1 border-b border-ink-100">
-        {(["queue", "costs", ...(can("ai:manage") ? (["settings", "prompts"] as const) : [])] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={cx("border-b-2 px-3 py-2 text-sm font-medium capitalize", tab === t ? "border-brand-600 text-brand-700" : "border-transparent text-ink-500 hover:text-ink-900")}
-          >
-            {t === "queue" ? "AI log" : t}
-          </button>
-        ))}
-      </div>
+        </>
+      )}
 
       {tab === "queue" && (
         <Card

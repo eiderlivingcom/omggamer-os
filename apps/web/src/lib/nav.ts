@@ -60,13 +60,21 @@ export const NAV: NavItem[] = [
     href: "/ai-studio",
     label: "AI Studio",
     icon: "spark",
-    perm: "content:write",
+    perm: "catalogue:read",
     sections: [
       { label: "Content generation", phase: 5 },
       { label: "SEO generation", phase: 5 },
       { label: "AI job queue", phase: 5 },
       { label: "Prompt management", phase: 5 },
       { label: "AI usage and cost", phase: 5 },
+      { label: "Product images", phase: 4 },
+      { label: "Media library", phase: 4 },
+      { label: "Image processing", phase: 4 },
+      { label: "Image validation", phase: 4 },
+      { label: "Approval queue", phase: 7 },
+      { label: "Publishing queue", phase: 7 },
+      { label: "Published products", phase: 7 },
+      { label: "Synchronisation failures", phase: 7 },
     ],
   },
   {
@@ -102,30 +110,6 @@ export const NAV: NavItem[] = [
     sections: [
       { label: "Daily deal", phase: 6 },
       { label: "Bundles", phase: 6 },
-    ],
-  },
-  {
-    href: "/media",
-    label: "Media",
-    icon: "image",
-    perm: "catalogue:read",
-    sections: [
-      { label: "Product images", phase: 4 },
-      { label: "Media library", phase: 4 },
-      { label: "Image processing", phase: 4 },
-      { label: "Image validation", phase: 4 },
-    ],
-  },
-  {
-    href: "/publishing",
-    label: "Publishing",
-    icon: "send",
-    perm: "catalogue:read",
-    sections: [
-      { label: "Approval queue", phase: 7 },
-      { label: "Publishing queue", phase: 7 },
-      { label: "Published products", phase: 7 },
-      { label: "Synchronisation failures", phase: 7 },
     ],
   },
   {

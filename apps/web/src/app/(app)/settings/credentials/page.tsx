@@ -226,7 +226,7 @@ export default function CredentialsPage() {
           <li>Kinguin production and sandbox keys are different (Kinguin → Dashboard → My Stores). Foxreload has one key (Foxreload app → API keys).</li>
           <li>Every change is written to the audit log (without the key).</li>
         </ul>
-        <p className="mt-4 text-xs text-ink-500">The WooCommerce connector key is set per storefront under Publishing.</p>
+        <p className="mt-4 text-xs text-ink-500">The WooCommerce connector key is set per storefront under AI Studio → Publishing.</p>
       </Card>
     </div>
   );
