@@ -295,20 +295,23 @@ final class OMG_Markets_Feed
 
     /** Shipping price the store charges a country: 0 when its zone offers free shipping without conditions,
      *  else the lowest flat rate converted to the market, else null (say nothing). */
-    private static function shipping_rate(string $cc): ?float
+    private static function shipping_rate(string $cc, float $base_price): ?float
     {
         static $memo = [];
-        if (array_key_exists($cc, $memo)) {
-            return $memo[$cc];
+        $key = $cc . '|' . $base_price;
+        if (array_key_exists($key, $memo)) {
+            return $memo[$key];
         }
         if (!class_exists('WC_Shipping_Zones')) {
-            return $memo[$cc] = null;
+            return $memo[$key] = null;
         }
         $zone = WC_Shipping_Zones::get_zone_matching_package(['destination' => ['country' => $cc, 'state' => '', 'postcode' => '', 'city' => '']]);
         $flat = null;
         foreach ($zone->get_shipping_methods(true) as $method) {
-            if ($method->id === 'free_shipping' && (string) ($method->requires ?? '') === '') {
-                return $memo[$cc] = 0.0;
+            $needs = (string) ($method->requires ?? '');
+            // Free outright, or free from an order value this one item already reaches (store currency).
+            if ($method->id === 'free_shipping' && ($needs === '' || ($needs === 'min_amount' && $base_price >= (float) $method->min_amount))) {
+                return $memo[$key] = 0.0;
             }
             if ($method->id === 'flat_rate' && is_numeric($method->get_option('cost'))) {
                 $cost = OMG_Markets::convert($method->get_option('cost'), $cc);
@@ -317,7 +320,7 @@ final class OMG_Markets_Feed
                 }
             }
         }
-        return $memo[$cc] = $flat;
+        return $memo[$key] = $flat;
     }
 
     /** 'hardware' or 'accessory' for physical goods, else ''. */
@@ -449,7 +452,7 @@ final class OMG_Markets_Feed
         }
         if (self::physical($parent ? $parent->get_id() : $p->get_id()) !== '') {
             // Physical goods: the same rate the checkout offers for that country.
-            $rate = self::shipping_rate($cc);
+            $rate = self::shipping_rate($cc, (float) $p->get_price('edit'));
             if ($rate !== null) {
                 $item['g:shipping'] = [[$cc, self::money($rate, $cur)]];
             }
