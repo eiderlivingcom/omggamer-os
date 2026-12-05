@@ -10,7 +10,7 @@ import base64, html, json, pathlib, re
 
 ROOT = pathlib.Path(__file__).parent
 SITE = "https://omggamer.com"
-ORDERS, SUPPORT = "orders@omggamer.email", "support@omggamer.email"
+ORDERS, SUPPORT = "order@omggamer.email", "support@omggamer.email"
 # As published on omggamer.com (contact and about pages).
 US_OFFICE = "XGamer Labs LLC, 32N Gould Street, Sheridan, Wyoming 82801, United States"
 IN_OFFICE = "XGamer Labs Private Limited, 2nd Floor, 281/174 Rajpur Road, Dehradun, Uttarakhand, India 248009"

@@ -2,11 +2,11 @@
 /**
  * Plugin Name: OMGGamer emails
  * Description: The store's transactional emails in the OMGGamer design (templates built by apps/storefront/emails).
- *              Order, pre-order and PRO emails are sent from orders@omggamer.email, account emails from
+ *              Order, pre-order and PRO emails are sent from order@omggamer.email, account emails from
  *              support@omggamer.email; replies go to support. License keys are never put in an email.
  *              If a design cannot be filled completely, the standard email is sent instead.
  *              Switch off: wp option update omg_emails_off 1
- * Version: 1.0.0
+ * Version: 1.0.1
  */
 
 if (!defined('ABSPATH')) {
@@ -15,12 +15,12 @@ if (!defined('ABSPATH')) {
 
 final class OMG_Emails
 {
-    private const ORDERS = 'orders@omggamer.email';
+    private const ORDERS = 'order@omggamer.email';
     private const SUPPORT = 'support@omggamer.email';
     private const EMPTY = '__EMPTY__';
     private const ORDER_IDS = ['customer_processing_order', 'customer_on_hold_order', 'customer_completed_order', 'customer_failed_order', 'customer_refunded_order', 'customer_partially_refunded_order'];
 
-    /** Sender of the message being sent right now ('' = the default, orders@). */
+    /** Sender of the message being sent right now ('' = the default, order@). */
     private static $from = '';
     private static $meta = null;
 
@@ -132,7 +132,7 @@ final class OMG_Emails
         if (!$r || !is_email($to)) {
             return false;
         }
-        self::$from = (self::meta()['mails'][$id]['from'] ?? '') === self::SUPPORT ? self::SUPPORT : self::ORDERS;
+        self::$from = (self::meta()['mails'][$id]['from'] ?? '') === 'support' ? self::SUPPORT : self::ORDERS;
         $ok = wp_mail($to, $r[0], $r[1], ['Content-Type: text/html; charset=UTF-8', 'Reply-To: OMGGamer Support <' . self::SUPPORT . '>']);
         self::$from = '';
         return $ok;
@@ -261,7 +261,7 @@ final class OMG_Emails
                 [$id, $vars, $items, $totals] = $built;
                 $r = self::render($id, $vars, $items, $totals);
                 if ($r) {
-                    self::$from = (self::meta()['mails'][$id]['from'] ?? '') === self::SUPPORT ? self::SUPPORT : self::ORDERS;
+                    self::$from = (self::meta()['mails'][$id]['from'] ?? '') === 'support' ? self::SUPPORT : self::ORDERS;
                     $headers = array_filter(preg_split('/\r\n|\n/', is_array($params[3]) ? implode("\n", $params[3]) : (string) $params[3]), static fn ($h) => $h !== '' && !preg_match('/^(content-type|reply-to):/i', $h));
                     $headers[] = 'Content-Type: text/html; charset=UTF-8';
                     $headers[] = 'Reply-To: OMGGamer Support <' . self::SUPPORT . '>';
