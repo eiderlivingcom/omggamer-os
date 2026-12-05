@@ -1,0 +1,174 @@
+{
+  "mails": {
+    "order-confirmation": {
+      "id": "order-confirmation",
+      "name": "Order confirmation",
+      "from": "orders",
+      "subject": "Order #{{order_number}} confirmed",
+      "preheader": "We received your payment. Your key will appear in your account."
+    },
+    "order-completed": {
+      "id": "order-completed",
+      "name": "Order completed (key ready)",
+      "from": "orders",
+      "subject": "Your key is ready: order #{{order_number}}",
+      "preheader": "Sign in to your account to view and redeem your key."
+    },
+    "payment-failed": {
+      "id": "payment-failed",
+      "name": "Payment failed",
+      "from": "orders",
+      "subject": "Payment did not go through for order #{{order_number}}",
+      "preheader": "No money was taken. You can try again."
+    },
+    "order-review": {
+      "id": "order-review",
+      "name": "Order held for a security check",
+      "from": "orders",
+      "subject": "We are checking order #{{order_number}}",
+      "preheader": "A quick security check before we deliver."
+    },
+    "order-cancelled": {
+      "id": "order-cancelled",
+      "name": "Order cancelled",
+      "from": "orders",
+      "subject": "Order #{{order_number}} has been cancelled",
+      "preheader": "What was cancelled and what happens to your payment."
+    },
+    "refund": {
+      "id": "refund",
+      "name": "Refund issued (full or partial)",
+      "from": "orders",
+      "subject": "Refund of {{refund_amount}} for order #{{order_number}}",
+      "preheader": "Your refund is on its way."
+    },
+    "key-issue": {
+      "id": "key-issue",
+      "name": "Key problem: replacement or check",
+      "from": "orders",
+      "subject": "Update on the key from order #{{order_number}}",
+      "preheader": "The result of your key report."
+    },
+    "preorder-confirmed": {
+      "id": "preorder-confirmed",
+      "name": "Pre-order booked (10% deposit)",
+      "from": "orders",
+      "subject": "Pre-order booked: order #{{order_number}}",
+      "preheader": "Your deposit is in and your price is locked."
+    },
+    "preorder-ready": {
+      "id": "preorder-ready",
+      "name": "Back in stock: pay the balance",
+      "from": "orders",
+      "subject": "It is back: pay the balance for order #{{order_number}}",
+      "preheader": "You have 7 days to complete your pre-order."
+    },
+    "preorder-wallet": {
+      "id": "preorder-wallet",
+      "name": "Deposit moved to wallet",
+      "from": "orders",
+      "subject": "Your deposit is now wallet credit",
+      "preheader": "{{deposit}} has been added to your OMGGamer wallet."
+    },
+    "gift-code": {
+      "id": "gift-code",
+      "name": "Wallet top-up code / gift card",
+      "from": "orders",
+      "subject": "Your OMGGamer gift code",
+      "preheader": "Your code for {{gift_value}} is in your account."
+    },
+    "welcome": {
+      "id": "welcome",
+      "name": "Account created (welcome)",
+      "from": "support",
+      "subject": "Welcome to OMGGamer",
+      "preheader": "Your account is ready. Your orders and keys live here."
+    },
+    "verify-email": {
+      "id": "verify-email",
+      "name": "Verify email address",
+      "from": "support",
+      "subject": "Confirm your email address",
+      "preheader": "One click to confirm your address."
+    },
+    "sign-in-code": {
+      "id": "sign-in-code",
+      "name": "One-time sign-in code",
+      "from": "support",
+      "subject": "Your OMGGamer sign-in code",
+      "preheader": "Use this code to finish signing in."
+    },
+    "reset-password": {
+      "id": "reset-password",
+      "name": "Reset password",
+      "from": "support",
+      "subject": "Reset your OMGGamer password",
+      "preheader": "Choose a new password with this link."
+    },
+    "password-changed": {
+      "id": "password-changed",
+      "name": "Password changed",
+      "from": "support",
+      "subject": "Your password was changed",
+      "preheader": "If this was not you, act now."
+    },
+    "new-sign-in": {
+      "id": "new-sign-in",
+      "name": "New sign-in alert",
+      "from": "support",
+      "subject": "New sign-in to your OMGGamer account",
+      "preheader": "Check that this was you."
+    },
+    "account-deleted": {
+      "id": "account-deleted",
+      "name": "Account deletion confirmed",
+      "from": "support",
+      "subject": "Your OMGGamer account has been deleted",
+      "preheader": "Confirmation of your deletion request."
+    },
+    "pro-started": {
+      "id": "pro-started",
+      "name": "PRO membership started",
+      "from": "orders",
+      "subject": "Welcome to OMG PRO",
+      "preheader": "Your membership is active."
+    },
+    "pro-renewal": {
+      "id": "pro-renewal",
+      "name": "PRO renewal receipt",
+      "from": "orders",
+      "subject": "OMG PRO renewed: receipt {{invoice_number}}",
+      "preheader": "Your monthly membership payment."
+    },
+    "pro-payment-failed": {
+      "id": "pro-payment-failed",
+      "name": "PRO payment failed",
+      "from": "orders",
+      "subject": "We could not renew your OMG PRO",
+      "preheader": "Update your payment method to keep PRO."
+    },
+    "pro-cancelled": {
+      "id": "pro-cancelled",
+      "name": "PRO cancelled",
+      "from": "orders",
+      "subject": "Your OMG PRO cancellation",
+      "preheader": "Confirmation that PRO will not renew."
+    },
+    "support-received": {
+      "id": "support-received",
+      "name": "Support request received",
+      "from": "support",
+      "subject": "We got your message: {{ticket_number}}",
+      "preheader": "Our team will reply by email."
+    },
+    "support-reply": {
+      "id": "support-reply",
+      "name": "Support reply",
+      "from": "support",
+      "subject": "Reply to {{ticket_number}}: {{ticket_subject}}",
+      "preheader": "Our team has answered."
+    }
+  },
+  "row": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"font-family:Poppins,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;padding-bottom:8px;font-size:14px;color:#645d7e;vertical-align:top\">__K__</td><td align=\"right\" style=\"font-family:Poppins,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;padding-bottom:8px;font-size:14px;font-weight:500;color:#140c26;vertical-align:top;padding-left:16px\">__V__</td></tr></table>",
+  "total_row": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"font-family:Poppins,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;border-top:1px solid #e5e0f1;padding-top:12px;padding-bottom:8px;font-size:14px;color:#140c26;vertical-align:top\">__K__</td><td align=\"right\" style=\"font-family:Poppins,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;border-top:1px solid #e5e0f1;padding-top:12px;padding-bottom:8px;font-size:18px;font-weight:700;color:#140c26;vertical-align:top;padding-left:16px\">__V__</td></tr></table>"
+}

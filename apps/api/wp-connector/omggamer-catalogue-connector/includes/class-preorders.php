@@ -308,6 +308,11 @@ class OMG_Connector_Preorders
         return [round($paid, 2), round($base, 4)];
     }
 
+    private static function plain($amount, $currency)
+    {
+        return trim(html_entity_decode(wp_strip_all_tags(wc_price((float) $amount, ['currency' => $currency])), ENT_QUOTES, 'UTF-8'));
+    }
+
     private static function cancel_balance($item, $why)
     {
         $bid = (int) $item->get_meta('_omg_preorder_balance_order');
@@ -316,8 +321,12 @@ class OMG_Connector_Preorders
         }
     }
 
-    private static function mail($order, $subject, $heading, $html)
+    private static function mail($order, $subject, $heading, $html, $kind = '', array $data = [])
     {
+        // The store theme may send its own design ("OMGGamer emails"); otherwise the standard one below.
+        if ($kind !== '' && apply_filters('omg_preorder_email', false, $order, $kind, $data)) {
+            return true;
+        }
         $to = $order->get_billing_email();
         if (!$to || !function_exists('WC')) {
             return false;
@@ -384,7 +393,15 @@ class OMG_Connector_Preorders
             '<p>' . sprintf(esc_html__('Good news: %s is available again.', 'omggamer-connector'), '<strong>' . esc_html($item->get_name()) . '</strong>') . '</p>'
             . '<p>' . sprintf(esc_html__('Pay the remaining %1$s%2$s to get your key.', 'omggamer-connector'), wp_kses_post(wc_price($b->get_total(), ['currency' => $b->get_currency()])), $when ? ' ' . sprintf(esc_html__('by %s', 'omggamer-connector'), esc_html($when)) : '') . '</p>'
             . '<p><a href="' . esc_url($pay) . '" style="font-weight:600">' . esc_html__('Pay the balance', 'omggamer-connector') . '</a></p>'
-            . '<p>' . esc_html__('Rather not? On your order page you can move your deposit to your OMG balance or take it as a gift code. If the balance is not paid in time, your deposit is added to your OMG balance.', 'omggamer-connector') . '</p>'
+            . '<p>' . esc_html__('Rather not? On your order page you can move your deposit to your OMG balance or take it as a gift code. If the balance is not paid in time, your deposit is added to your OMG balance.', 'omggamer-connector') . '</p>',
+            'ready',
+            [
+                'balance' => self::plain($b->get_total(), $b->get_currency()),
+                'full_price' => self::plain((float) $item->get_meta('_omg_preorder_full') * max(1, (int) $item->get_quantity()), $order->get_currency()),
+                'deposit' => self::plain(self::deposit_amounts($item)[0], $order->get_currency()),
+                'pay_by_date' => $when ?: __('the date shown on your order', 'omggamer-connector'),
+                'pay_url' => $pay,
+            ]
         );
         $order->add_order_note(sprintf(__('Pre-order: balance order #%1$s created; customer %2$s.', 'omggamer-connector'), $b->get_order_number(), $emailed ? 'emailed' : 'NOT emailed (mail failed)'));
         return ['ok' => true, 'balance_order_id' => (string) $b->get_id(), 'pay_url' => $pay, 'emailed' => $emailed];
@@ -425,7 +442,9 @@ class OMG_Connector_Preorders
             $order,
             __('Your pre-order deposit is in your OMG balance', 'omggamer-connector'),
             __('Deposit added to your balance', 'omggamer-connector'),
-            '<p>' . sprintf(esc_html__('We added your %1$s deposit for %2$s to your OMG balance. You can spend it on any order.', 'omggamer-connector'), wp_kses_post(wc_price($paid, ['currency' => $order->get_currency()])), esc_html($item->get_name())) . '</p>'
+            '<p>' . sprintf(esc_html__('We added your %1$s deposit for %2$s to your OMG balance. You can spend it on any order.', 'omggamer-connector'), wp_kses_post(wc_price($paid, ['currency' => $order->get_currency()])), esc_html($item->get_name())) . '</p>',
+            'wallet',
+            ['deposit' => self::plain($paid, $order->get_currency()), 'wallet_reason' => sanitize_text_field($reason), 'wallet_balance' => '']
         );
         return ['ok' => true, 'credited' => wc_format_decimal($base, 2), 'currency' => OMG_Wallet::base()];
     }
@@ -467,7 +486,10 @@ class OMG_Connector_Preorders
             __('Your gift code', 'omggamer-connector'),
             '<p>' . sprintf(esc_html__('Here is a gift code worth your %1$s deposit for %2$s:', 'omggamer-connector'), wp_kses_post(wc_price($paid, ['currency' => $order->get_currency()])), esc_html($item->get_name())) . '</p>'
             . '<p style="font-size:20px;font-weight:700;letter-spacing:1px">' . esc_html($code) . '</p>'
-            . '<p>' . esc_html__('Redeem it on your account (Redeem code) or give it to someone. It is valid for one year.', 'omggamer-connector') . '</p>'
+            . '<p>' . esc_html__('Redeem it on your account (Redeem code) or give it to someone. It is valid for one year.', 'omggamer-connector') . '</p>',
+            // A guest cannot open an account page: they keep the standard email, which carries the code.
+            $order->get_customer_id() ? 'gift' : '',
+            ['gift_value' => self::plain($paid, $order->get_currency()), 'gift_expiry' => date_i18n(get_option('date_format'), strtotime('+1 year'))]
         );
         return ['ok' => true, 'code' => $code, 'emailed' => $emailed];
     }
