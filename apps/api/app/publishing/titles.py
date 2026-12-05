@@ -107,7 +107,7 @@ def type_label(delivery: str, product_type: str) -> str:
     if delivery == "gift_card" or product_type == "gift_card":
         return "Gift Card"
     if product_type == "game_currency":
-        return "Top-up"
+        return ""  # no "Top-up" wording in titles
     if product_type == "dlc":
         return "DLC Key"
     if product_type == "subscription":
@@ -130,4 +130,5 @@ def listing_title(
         name = f"{name} ({device(platform)})"
     if store(platform):
         name = f"{name} - {store(platform)}"
-    return f"{name} - {type_label(delivery, product_type)}"
+    label = type_label(delivery, product_type)
+    return f"{name} - {label}" if label else name

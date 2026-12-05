@@ -369,7 +369,7 @@ final class OMG_Markets_Feed
             $t = omg_listing_title($name, $platform !== '' ? [$platform] : [], $region !== '' ? [$region] : [], $type ?: 'game', $edition, false);
             return function_exists('mb_substr') ? mb_substr($t, 0, 150) : substr($t, 0, 150);
         }
-        $what = ['game_account' => 'Account', 'gift_card' => 'Gift Card', 'game_currency' => 'Top-up', 'dlc' => 'DLC Key', 'subscription' => 'Subscription', 'software' => 'Key', 'game' => 'Key'][$type] ?? 'Key';
+        $what = ['game_account' => 'Account', 'gift_card' => 'Gift Card', 'game_currency' => '', 'dlc' => 'DLC Key', 'subscription' => 'Subscription', 'software' => 'Key', 'game' => 'Key'][$type] ?? 'Key';
         // A per-platform listing is already named "Game (Platform)": do not say the platform twice.
         if ($platform !== '' && stripos($name, $platform) !== false) {
             $name = trim((string) preg_replace('/\s*\(' . preg_quote($platform, '/') . '\)\s*$/i', '', $name));
@@ -378,7 +378,10 @@ final class OMG_Markets_Feed
         if ($edition !== '' && strcasecmp($edition, 'Standard') !== 0 && stripos($name, $edition) === false) {
             $t .= ' ' . $edition;
         }
-        $t .= ' – ' . trim(($platform !== '' ? $platform . ' ' : '') . $what);
+        $tail = trim(($platform !== '' ? $platform . ' ' : '') . $what);
+        if ($tail !== '') {
+            $t .= ' – ' . $tail;
+        }
         if ($region !== '' && strcasecmp($region, 'Any') !== 0) {
             $t .= ' – ' . $region;
         }

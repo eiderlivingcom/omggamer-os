@@ -30,3 +30,9 @@ def test_a_suffix_already_in_the_title_is_removed() -> None:
     assert titles.game_name("Hollow Knight: Silksong") == "Hollow Knight: Silksong"
     assert game_keyword("Red Dead Redemption 2", "Steam") == "red dead redemption 2 pc"
     assert game_keyword("Red Dead Redemption 2", "Xbox One") == "red dead redemption 2 xbox one"
+
+
+def test_currency_titles_have_no_top_up_wording() -> None:
+    assert titles.listing_title("Roblox 200 Robux", "", "Global", "PC", "key", "game_currency") == (
+        "Roblox 200 Robux (Global) (PC)"
+    )
