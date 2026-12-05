@@ -99,3 +99,18 @@ def test_faq_meta() -> None:
         '[{"q": "Is it global?", "a": "Yes."}]'
     )
     assert faq_meta([]) == "" and faq_meta(None) == ""
+
+
+def test_store_slug_uses_the_focus_keyword() -> None:
+    from types import SimpleNamespace
+
+    from app.publishing.runner import store_slug
+
+    assert store_slug("red dead redemption 2 pc", "Long Title", None, "") == "red-dead-redemption-2-pc"
+    assert store_slug(None, "Hades - Digital Key", None, "") == "hades-digital-key"
+    g = SimpleNamespace(
+        edition="ultimate", edition_label="Ultimate Edition", region="Europe", platform="PC", type="key"
+    )
+    assert store_slug("red dead redemption 2 pc", "x", g, "pc-europe") == (
+        "red-dead-redemption-2-pc-ultimate-edition-europe"
+    )

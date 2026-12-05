@@ -106,6 +106,12 @@ function SectionsCard({ s }: { s: ContentSections }) {
   );
 }
 
+/** The store permalink new listings get: the focus keyword as a slug (see store_slug in the API). */
+function seoSlug(keyword: string | null | undefined, fallback: string) {
+  const s = (keyword ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return s || fallback;
+}
+
 function plain(html: string | null | undefined) {
   if (!html) return "";
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -542,7 +548,7 @@ export default function ProductPage() {
           {!c ? <Empty title="No SEO content yet">Generated with the AI content.</Empty> : (
             <>
               <div className="rounded-lg border border-ink-100 p-4">
-                <div className="text-xs text-emerald-700">omggamer.com › products › {p.slug}</div>
+                <div className="text-xs text-emerald-700">omggamer.com › products › {seoSlug(c.focus_keyword, p.slug)}</div>
                 <div className="mt-1 text-lg text-blue-800">{c.meta_title ?? c.title}</div>
                 <div className="mt-1 text-sm text-ink-700">{c.meta_description}</div>
               </div>
@@ -550,7 +556,17 @@ export default function ProductPage() {
                 <Row k="Meta title" v={c.meta_title && <>{c.meta_title} <span className={cx("text-xs", c.meta_title.length > 60 ? "text-rose-600" : "text-ink-400")}>({c.meta_title.length}/60)</span></>} />
                 <Row k="Focus keyword" v={c.focus_keyword ?? "—"} />
                 <Row k="Meta description" v={c.meta_description && <>{c.meta_description} <span className={cx("text-xs", c.meta_description.length > 160 ? "text-rose-600" : "text-ink-400")}>({c.meta_description.length}/160)</span></>} />
-                <Row k="Slug" v={<span className="font-mono">{p.slug}</span>} />
+                <Row
+                  k="Slug"
+                  v={
+                    <>
+                      <span className="font-mono">{seoSlug(c.focus_keyword, p.slug)}</span>
+                      <span className="mt-0.5 block text-xs text-ink-500">
+                        From the focus keyword, used when a listing is first created. Listings already on the store keep their URL.
+                      </span>
+                    </>
+                  }
+                />
                 <Row k="Tags" v={c.tags.join(", ")} />
               </dl>
             </>

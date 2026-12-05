@@ -442,9 +442,9 @@ async def build_payload(
         "external_id": listing_external_id(product, listing),
         "sku": listing_sku,
         "name": name,
-        # The permalink follows the store title. The store only uses it when it creates the product, so
-        # products already on the store keep their URL.
-        "slug": slugify(name)[:190],
+        # The permalink is the SEO focus keyword (the title when there is none). The store only uses it when
+        # it creates the product, so products already on the store keep their URL.
+        "slug": store_slug(content.focus_keyword if content else None, name, group, listing),
         # A per-platform listing only has its platform's options: the store drops any others it still has.
         # Options the OS no longer sends (re-sorted, another platform's listing, held back) leave the store.
         "prune_variations": True,
@@ -901,6 +901,25 @@ def _list_html(items: list[str], tag: str) -> str:
     if open_list:
         out.append(f"</{tag}>")
     return "".join(out)
+
+
+def store_slug(keyword: str | None, name: str, group: Any, listing: str) -> str:
+    """ "red dead redemption 2 pc" -> red-dead-redemption-2-pc. Other listings of the same game add what sets
+    them apart (edition, region, platform, delivery) so every listing has its own readable URL."""
+    base = (keyword or "").strip()
+    if not base:
+        return slugify(name)[:190]
+    if not listing or group is None:
+        return slugify(base)[:190]
+    words = set(slugify(base).split("-"))
+    extra = []
+    edition = group.edition_label if group.edition else ""
+    delivery = "" if group.type == "key" else listing_facts.DELIVERY_LABELS.get(group.type, group.type)
+    for part in (edition, group.region, group.platform, delivery):
+        new = [w for w in slugify(part).split("-") if part and w not in words]
+        words.update(new)
+        extra += new
+    return slugify(" ".join([base, *extra]))[:190]
 
 
 def seo_payload(content: Any) -> dict[str, str]:
