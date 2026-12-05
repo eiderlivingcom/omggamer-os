@@ -4,7 +4,7 @@
  * Description: One title structure for product pages and the Google Merchant feed, as the big key stores use:
  *              "Buy {Game} ({Region}) ({Devices}) - {Platform} - Digital Key", e.g.
  *              "Buy Hollow Knight: Silksong (Global) (PC) - Steam - Digital Key". No prices in titles.
- * Version: 1.1.0
+ * Version: 1.1.1
  */
 
 if (!defined('ABSPATH')) {
@@ -18,7 +18,7 @@ function omg_title_devices(string $platform): string
     $map = [
         'steam' => 'PC', 'epic games' => 'PC', 'epic' => 'PC', 'gog' => 'PC', 'gog.com' => 'PC', 'ea app' => 'PC',
         'origin' => 'PC', 'ubisoft connect' => 'PC', 'uplay' => 'PC', 'ubisoft' => 'PC', 'battle.net' => 'PC',
-        'rockstar' => 'PC', 'rockstar games launcher' => 'PC', 'pc' => 'PC', 'windows' => 'PC', 'microsoft store' => 'PC',
+        'rockstar' => 'PC', 'rockstar games' => 'PC', 'rockstar games launcher' => 'PC', 'pc' => 'PC', 'windows' => 'PC', 'microsoft store' => 'PC',
         'ms store' => 'PC', 'ms store (pc)' => 'PC', 'mac' => 'Mac',
         'xbox one' => 'Xbox One', 'xbox series x|s' => 'Xbox Series X|S', 'xbox series' => 'Xbox Series X|S',
         'xbox' => 'Xbox One / Xbox Series X|S', 'xbox live' => 'Xbox One / Xbox Series X|S',
@@ -50,7 +50,7 @@ function omg_title_store(string $platform): string
         'steam' => 'Steam', 'epic games' => 'Epic Games', 'epic' => 'Epic Games', 'gog' => 'GOG', 'gog.com' => 'GOG',
         'ea app' => 'EA App', 'origin' => 'EA App', 'ubisoft connect' => 'Ubisoft Connect', 'uplay' => 'Ubisoft Connect',
         'ubisoft' => 'Ubisoft Connect', 'battle.net' => 'Battle.net', 'rockstar' => 'Rockstar',
-        'rockstar games launcher' => 'Rockstar', 'microsoft store' => 'Microsoft Store', 'ms store' => 'Microsoft Store',
+        'rockstar games' => 'Rockstar', 'rockstar games launcher' => 'Rockstar', 'microsoft store' => 'Microsoft Store', 'ms store' => 'Microsoft Store',
         'ms store (pc)' => 'Microsoft Store',
     ];
     return $map[$p] ?? trim($platform);
