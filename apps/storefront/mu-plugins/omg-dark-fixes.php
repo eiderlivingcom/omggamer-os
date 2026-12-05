@@ -4,7 +4,7 @@
  * Description: Second pass on the dark scheme. Re-maps the light theme's dark text colours inside the Bricks styles
  *              (so text that only shows in tabs, drawers and popups is readable too), payment method tiles, the
  *              buy box discount ribbon, edition cards with a clear selected state, and a dark region dropdown.
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 
 if (!defined('ABSPATH')) {
@@ -299,6 +299,18 @@ html body #omg-dg-region.omg-dd-on select{position:absolute!important;inset:0;op
       })[0];
     };
     var go = function(x){ if (x && x.id !== cur.id) window.location.href = x.url; };
+    var anywhere = /^(global|worldwide|region[ -]?free)$/i, rest = /^rest of (the )?world|^row$/i;
+    var usable = function(list, region){
+      var tiers = [
+        list.filter(function(x){ return x.region === region; }),
+        list.filter(function(x){ return x.region !== region && anywhere.test(x.region); }),
+        anywhere.test(region) ? [] : list.filter(function(x){ return x.region !== region && rest.test(x.region); })
+      ];
+      for (var i = 0; i < tiers.length; i++) {
+        if (tiers[i].some(function(x){ return x.in_stock; })) return tiers[i];
+      }
+      return tiers[0].concat(tiers[1], tiers[2]).slice(0, 1);
+    };
     if (holder && !holder.querySelector('select')) {
       var rs = document.createElement('select'); rs.setAttribute('aria-label', 'Region');
       uniq(mine, 'region').forEach(function(r){ rs.appendChild(new Option(r, r, false, r === cur.region)); });
@@ -311,11 +323,14 @@ html body #omg-dg-region.omg-dd-on select{position:absolute!important;inset:0;op
     var row = function(key, label, values){
       if (wrap.querySelector('.omg-ed-card')) { var br = document.createElement('div'); br.className = 'omg-ed-break'; br.style.cssText = 'grid-column:1/-1;flex-basis:100%;height:0;margin:0'; wrap.appendChild(br); }
       values.forEach(function(v){
-        var pool = mine.filter(function(x){ return x[key] === v; });
+        var all = mine.filter(function(x){ return x[key] === v; }), on = v === cur[key];
+        // Only keys that work where this page's key works: the same region, else Global, else Rest of the World.
+        // An edition sold only for some other region is not offered here (see "All variations").
+        var pool = usable(all, cur.region);
+        if (!pool.length) { if (!on) return; pool = all.filter(function(x){ return x.id === cur.id; }); }
         var want = {region: cur.region, edition: cur.edition, type: cur.type}; want[key] = v;
-        var target = best(pool, want), on = v === cur[key];
-        var same = pool.filter(function(x){ return x.region === cur.region && x.in_stock; });
-        var min = (same.length ? same : pool.filter(function(x){ return x.in_stock; })).reduce(function(m, x){ return m === null || x.price < m ? x.price : m; }, null);
+        var target = best(pool, want);
+        var min = pool.filter(function(x){ return x.in_stock; }).reduce(function(m, x){ return m === null || x.price < m ? x.price : m; }, null);
         var a = document.createElement(on ? 'div' : 'a'); a.className = 'omg-ed-card' + (on ? ' is-active' : '');
         if (!on) a.href = target.url; else a.setAttribute('aria-current', 'true');
         a.innerHTML = '<span class="omg-ed-name"></span><span class="omg-radio"></span><span class="omg-ed-sub"></span><span class="omg-ed-price"></span>';
