@@ -1,0 +1,133 @@
+"""Titles for separate store listings (one per platform + edition + region + delivery type).
+
+A listing is named from the game itself plus only its own options, never from AI-written copy, which describes
+one version and would put its edition, region and platform on every page:
+"Red Dead Redemption 2 Special Edition (United States) (Xbox One) - Xbox Live - Digital Key".
+The device and store words match the store's own title rules (mu-plugin omg-titles.php).
+"""
+
+import re
+
+_PC = (
+    "steam",
+    "epic games",
+    "epic",
+    "gog",
+    "gog.com",
+    "ea app",
+    "origin",
+    "ubisoft connect",
+    "uplay",
+    "ubisoft",
+    "battle.net",
+    "rockstar",
+    "rockstar games",
+    "rockstar games launcher",
+    "pc",
+    "windows",
+    "microsoft store",
+    "ms store",
+    "ms store (pc)",
+)
+_DEVICES = {
+    **{p: "PC" for p in _PC},
+    "mac": "Mac",
+    "xbox one": "Xbox One",
+    "xbox series x|s": "Xbox Series X|S",
+    "xbox series": "Xbox Series X|S",
+    "xbox": "Xbox One / Xbox Series X|S",
+    "xbox live": "Xbox One / Xbox Series X|S",
+    "playstation 4": "PS4",
+    "ps4": "PS4",
+    "playstation 5": "PS5",
+    "ps5": "PS5",
+    "playstation": "PS4 / PS5",
+    "psn": "PS4 / PS5",
+    "playstation network": "PS4 / PS5",
+    "nintendo switch": "Nintendo Switch",
+    "switch": "Nintendo Switch",
+    "nintendo": "Nintendo Switch",
+    "nintendo switch 2": "Nintendo Switch 2",
+}
+_STORES = {
+    "steam": "Steam",
+    "epic games": "Epic Games",
+    "epic": "Epic Games",
+    "gog": "GOG",
+    "gog.com": "GOG",
+    "ea app": "EA App",
+    "origin": "EA App",
+    "ubisoft connect": "Ubisoft Connect",
+    "uplay": "Ubisoft Connect",
+    "ubisoft": "Ubisoft Connect",
+    "battle.net": "Battle.net",
+    "rockstar": "Rockstar",
+    "rockstar games": "Rockstar",
+    "rockstar games launcher": "Rockstar",
+    "microsoft store": "Microsoft Store",
+    "ms store": "Microsoft Store",
+    "ms store (pc)": "Microsoft Store",
+}
+_NO_PLATFORM = {"", "other", "any"}
+# An AI-style listing suffix: "(Global) (PC) - Rockstar Games - Digital Key ..."
+_SUFFIX = re.compile(
+    r"\s*\([^()]*\)\s*\((?:PC|Mac|Xbox[^()]*|PS[45][^()]*|Nintendo[^()]*|Android|iOS)\)\s*[-\u2013\u2014].*$"
+)
+
+
+def game_name(title: str) -> str:
+    """The game's own name: any listing suffix someone put in the title is removed."""
+    cleaned = _SUFFIX.sub("", title or "").strip()
+    return cleaned or (title or "").strip()
+
+
+def device(platform: str) -> str:
+    p = (platform or "").strip()
+    return "" if p.lower() in _NO_PLATFORM else _DEVICES.get(p.lower(), p)
+
+
+def store(platform: str) -> str:
+    p = (platform or "").strip().lower()
+    if p in _NO_PLATFORM or p in ("pc", "windows", "mac"):
+        return ""
+    if p.startswith("xbox"):
+        return "Xbox Live"
+    if p.startswith(("playstation", "ps")):
+        return "PSN"
+    if "nintendo" in p or p == "switch":
+        return "Nintendo eShop"
+    return _STORES.get(p, (platform or "").strip())
+
+
+def type_label(delivery: str, product_type: str) -> str:
+    if delivery == "gift":
+        return "Gift"
+    if delivery == "account" or product_type == "game_account":
+        return "Account"
+    if delivery == "gift_card" or product_type == "gift_card":
+        return "Gift Card"
+    if product_type == "game_currency":
+        return "Top-up"
+    if product_type == "dlc":
+        return "DLC Key"
+    if product_type == "subscription":
+        return "Subscription"
+    return "Digital Key"
+
+
+def listing_title(
+    title: str, edition: str, region: str, platform: str, delivery: str, product_type: str
+) -> str:
+    """edition: "" for Standard (never written)."""
+    name = game_name(title)
+    if edition and edition.lower() not in name.lower():
+        name = f"{name} {edition}"
+    if region and region.lower() != "any":
+        name = f"{name} ({region})"
+    if product_type in ("hardware", "accessory"):
+        return name
+    if device(platform):
+        name = f"{name} ({device(platform)})"
+    if store(platform):
+        name = f"{name} - {store(platform)}"
+    return f"{name} - {type_label(delivery, product_type)}"

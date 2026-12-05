@@ -40,6 +40,7 @@ from app.db.models import (
 from app.db.models.pricing import VariantPrice
 from app.media import staging as media_staging
 from app.pricing.engine import PricingEngine, preorder_price, preorder_sale_price
+from app.publishing import titles
 from app.publishing.connector import ConnectorClient, ConnectorError
 from app.sync.service import mark_pushed
 
@@ -424,12 +425,15 @@ async def build_payload(
 
     name = content.title if content and content.title else product.canonical_title
     if group is not None:
-        # "Hollow Knight: Silksong Gold Edition (United Kingdom) (Xbox One)", plus " Gift" for gift links.
-        if group.edition and group.edition_label.lower() not in name.lower():
-            name = f"{name} {group.edition_label}"
-        name = f"{name} ({group.region}) ({group.platform})"
-        if group.type != "key":
-            name = f"{name} {listing_facts.DELIVERY_LABELS.get(group.type, group.type)}"
+        # The game's own name plus this listing's options only (titles.py): AI copy describes one version.
+        name = titles.listing_title(
+            product.canonical_title,
+            group.edition_label if group.edition else "",
+            group.region,
+            group.platform,
+            group.type,
+            product.product_type,
+        )
     if not listing:
         listing_sku = product.sku
     elif group is not None and listing == slugify(group.platform)[:60]:
@@ -438,18 +442,33 @@ async def build_payload(
         )
     else:
         listing_sku = f"{variants[0].sku}-L"
+    short = content.short_description if content else ""
+    seo = seo_payload(content)
+    keyword = content.focus_keyword if content else None
+    if group is not None and content is not None:
+        # Search texts and the short line are per listing too; the AI's describe a single version.
+        short = f"{name}. Delivered digitally to your email and account dashboard."
+        seo = {
+            "title": name,
+            "description": f"Buy {name}. Check the platform and region before you buy. Delivered digitally.",
+            "focus_keyword": game_keyword(product.canonical_title, group.platform),
+        }
+        if listing:
+            keyword = titles.game_name(product.canonical_title)  # other listings: game + their own options
+        else:
+            keyword = seo["focus_keyword"]
     return {
         "external_id": listing_external_id(product, listing),
         "sku": listing_sku,
         "name": name,
         # The permalink is the SEO focus keyword (the title when there is none). The store only uses it when
         # it creates the product, so products already on the store keep their URL.
-        "slug": store_slug(content.focus_keyword if content else None, name, group, listing),
+        "slug": store_slug(keyword, name, group, listing),
         # A per-platform listing only has its platform's options: the store drops any others it still has.
         # Options the OS no longer sends (re-sorted, another platform's listing, held back) leave the store.
         "prune_variations": True,
         "status": status,
-        "short_description": markup.short_html(content.short_description or "") if content else "",
+        "short_description": markup.short_html(short or "") if content else "",
         # Markdown -> <h2>/<h3>, lists, tables; SEO metadata and writer notes are never published.
         "description": markup.to_html(markup.clean_description(content.long_description or ""))
         if content and content.long_description
@@ -500,7 +519,7 @@ async def build_payload(
                 name: regions.definition(name) for name in sorted({region_of[v.id] for v in variants})
             },
         },
-        "seo": seo_payload(content),
+        "seo": seo,
         # Which approved content version this is (the runner decides whether a live product takes it).
         "content_version": str(content.id) if content else "",
         # Store page sections, in the meta keys the product page and its editor read. Sent only when the
@@ -920,6 +939,12 @@ def store_slug(keyword: str | None, name: str, group: Any, listing: str) -> str:
         words.update(new)
         extra += new
     return slugify(" ".join([base, *extra]))[:190]
+
+
+def game_keyword(title: str, platform: str) -> str:
+    """ "red dead redemption 2 pc": the game and the device this listing runs on."""
+    device = titles.device(platform).split(" / ")[0]
+    return " ".join(f"{titles.game_name(title)} {device}".lower().replace("|", " ").split())
 
 
 def seo_payload(content: Any) -> dict[str, str]:

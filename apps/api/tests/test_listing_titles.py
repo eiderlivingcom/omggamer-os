@@ -1,0 +1,32 @@
+"""Separate listings are named from the game and their own options, never from AI copy."""
+
+from app.publishing import titles
+from app.publishing.runner import game_keyword
+
+AI = "Red Dead Redemption 2 Ultimate Edition (Global) (PC) - Rockstar Games - Digital Key"
+
+
+def test_only_the_listings_own_options_are_written() -> None:
+    t = titles.listing_title
+    assert t("Red Dead Redemption 2", "", "Global", "Xbox One", "key", "game") == (
+        "Red Dead Redemption 2 (Global) (Xbox One) - Xbox Live - Digital Key"
+    )
+    assert t("Red Dead Redemption 2", "Special Edition", "United States", "Xbox One", "key", "game") == (
+        "Red Dead Redemption 2 Special Edition (United States) (Xbox One) - Xbox Live - Digital Key"
+    )
+    assert t("Red Dead Redemption 2", "", "Germany", "Steam", "gift", "game") == (
+        "Red Dead Redemption 2 (Germany) (PC) - Steam - Gift"
+    )
+    assert t("Red Dead Redemption 2", "", "Rest of the World", "Rockstar Games", "key", "game") == (
+        "Red Dead Redemption 2 (Rest of the World) (PC) - Rockstar - Digital Key"
+    )
+    assert t("Red Dead Redemption 2", "", "Europe", "Other", "key", "game") == (
+        "Red Dead Redemption 2 (Europe) - Digital Key"
+    )
+
+
+def test_a_suffix_already_in_the_title_is_removed() -> None:
+    assert titles.game_name(AI) == "Red Dead Redemption 2 Ultimate Edition"
+    assert titles.game_name("Hollow Knight: Silksong") == "Hollow Knight: Silksong"
+    assert game_keyword("Red Dead Redemption 2", "Steam") == "red dead redemption 2 pc"
+    assert game_keyword("Red Dead Redemption 2", "Xbox One") == "red dead redemption 2 xbox one"
