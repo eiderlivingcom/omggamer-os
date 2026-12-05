@@ -4,7 +4,7 @@
  * Description: One title structure for product pages and the Google Merchant feed, as the big key stores use:
  *              "Buy {Game} ({Region}) ({Devices}) - {Platform} - Digital Key", e.g.
  *              "Buy Hollow Knight: Silksong (Global) (PC) - Steam - Digital Key". No prices in titles.
- * Version: 1.0.0
+ * Version: 1.1.0
  */
 
 if (!defined('ABSPATH')) {
@@ -91,6 +91,12 @@ function omg_is_currency(int $product_id): bool
 function omg_listing_title(string $name, array $platforms, array $regions, string $type = 'game', string $edition = '', bool $buy = true): string
 {
     $name = trim(html_entity_decode(wp_strip_all_tags($name), ENT_QUOTES));
+    // A name that already carries a full listing suffix ("Game (Global) (PC) - Steam - Digital Key ...", e.g. an
+    // AI-written title) is cut back to the game: region, device, platform and type are added once, below.
+    $cut = trim((string) preg_replace('/\s*\([^()]*\)\s*\((?:PC|Mac|Xbox[^()]*|PS[45][^()]*|Nintendo[^()]*|Android|iOS)\)\s*[-\x{2013}\x{2014}].*$/u', '', $name));
+    if ($cut !== '' && $platforms) {
+        $name = $cut;
+    }
     $platforms = array_values(array_unique(array_filter(array_map('trim', $platforms))));
     $regions = array_values(array_unique(array_filter(array_map('trim', $regions), static fn ($r) => strcasecmp($r, 'Any') !== 0)));
     // Separate listings are named "Game (Region) (Platform) Gift": each is said once, further on.

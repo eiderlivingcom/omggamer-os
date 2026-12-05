@@ -15,6 +15,9 @@ final class OMG_Markets_Feed
 {
     private const VAR = 'omg_feed';
     private const CACHE_TTL = HOUR_IN_SECONDS;
+    /** After a product change the stored feed is rebuilt on the next request, but not more often than this. */
+    private const MIN_AGE = 10 * MINUTE_IN_SECONDS;
+    private const DIRTY = 'omg_feed_dirty_at';
 
     public static function init(): void
     {
@@ -37,10 +40,43 @@ final class OMG_Markets_Feed
         return home_url('/feeds/google/' . strtolower($cc) . '.xml');
     }
 
+    /** A product or price changed: stored feeds are out of date (they are still served while being rebuilt). */
     public static function flush(): void
     {
-        foreach (array_keys(OMG_Markets::settings()['markets']) as $cc) {
-            delete_transient('omg_feed_' . strtolower($cc));
+        static $done = false;
+        if (!$done) {
+            $done = true;
+            update_option(self::DIRTY, time(), false);
+        }
+    }
+
+    private static function file(string $cc): string
+    {
+        $dir = wp_upload_dir(null, false)['basedir'] . '/omg-feeds';
+        if (!is_dir($dir)) {
+            wp_mkdir_p($dir);
+        }
+        return $dir . '/google-' . strtolower($cc) . '.xml';
+    }
+
+    /** Build one market's feed and store it. Only one build per market at a time. */
+    private static function refresh(string $cc): ?string
+    {
+        $path = self::file($cc);
+        $lock = fopen($path . '.lock', 'c');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+            return null; // another request is building it
+        }
+        try {
+            $xml = self::build($cc)['xml'];
+            $tmp = $path . '.tmp';
+            if (file_put_contents($tmp, $xml) !== false) {
+                rename($tmp, $path);
+            }
+            return $xml;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 
@@ -57,16 +93,33 @@ final class OMG_Markets_Feed
             echo 'No such market. Enabled markets: ' . implode(', ', array_map('strtolower', array_keys(OMG_Markets::enabled())));
             exit;
         }
-        $key = 'omg_feed_' . strtolower($cc);
-        $xml = isset($_GET['fresh']) && current_user_can('manage_woocommerce') ? false : get_transient($key);
-        if (!$xml) {
-            $xml = self::build($cc)['xml'];
-            set_transient($key, $xml, self::CACHE_TTL);
+        $path = self::file($cc);
+        $fresh = isset($_GET['fresh']) && current_user_can('manage_woocommerce');
+        $xml = !$fresh && is_readable($path) ? (string) file_get_contents($path) : '';
+        $stale = false;
+        if ($xml !== '') {
+            $built = (int) filemtime($path);
+            $age = time() - $built;
+            $stale = $age > self::CACHE_TTL || ($age > self::MIN_AGE && (int) get_option(self::DIRTY, 0) > $built);
+        } else {
+            // First time (or an admin asked for a fresh one): build now.
+            $xml = (string) (self::refresh($cc) ?? self::build($cc)['xml']);
         }
         nocache_headers();
         header('Content-Type: application/xml; charset=UTF-8');
         header('X-Robots-Tag: noindex, follow');
+        header('Content-Length: ' . strlen($xml));
         echo $xml; // phpcs:ignore WordPress.Security.EscapeOutput -- built with esc() below
+        if ($stale) {
+            // Google gets the stored copy straight away; the new one is built after the response has gone.
+            ignore_user_abort(true);
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                litespeed_finish_request();
+            }
+            self::refresh($cc);
+        }
         exit;
     }
 
@@ -240,6 +293,39 @@ final class OMG_Markets_Feed
         return ['xml' => $out, 'items' => count($items), 'skipped' => $skipped];
     }
 
+    /** Shipping price the store charges a country: 0 when its zone offers free shipping without conditions,
+     *  else the lowest flat rate converted to the market, else null (say nothing). */
+    private static function shipping_rate(string $cc): ?float
+    {
+        static $memo = [];
+        if (array_key_exists($cc, $memo)) {
+            return $memo[$cc];
+        }
+        if (!class_exists('WC_Shipping_Zones')) {
+            return $memo[$cc] = null;
+        }
+        $zone = WC_Shipping_Zones::get_zone_matching_package(['destination' => ['country' => $cc, 'state' => '', 'postcode' => '', 'city' => '']]);
+        $flat = null;
+        foreach ($zone->get_shipping_methods(true) as $method) {
+            if ($method->id === 'free_shipping' && (string) ($method->requires ?? '') === '') {
+                return $memo[$cc] = 0.0;
+            }
+            if ($method->id === 'flat_rate' && is_numeric($method->get_option('cost'))) {
+                $cost = OMG_Markets::convert($method->get_option('cost'), $cc);
+                if ($cost !== null) {
+                    $flat = $flat === null ? $cost : min($flat, $cost);
+                }
+            }
+        }
+        return $memo[$cc] = $flat;
+    }
+
+    /** 'hardware' or 'accessory' for physical goods, else ''. */
+    private static function physical(int $product_id): string
+    {
+        return class_exists('OMG_SEO') ? (string) OMG_SEO::physical($product_id) : '';
+    }
+
     /**
      * Shopping title, same structure as the product page: "Hollow Knight: Silksong (Americas) (Nintendo Switch) -
      * Nintendo eShop - Digital Key" (omg-titles.php); at most 150 characters.
@@ -266,7 +352,10 @@ final class OMG_Markets_Feed
             $region = '';
         }
         $type = (string) get_post_meta($parent ? $parent->get_id() : $p->get_id(), '_omg_product_type', true);
-        if (function_exists('omg_is_currency') && omg_is_currency($parent ? $parent->get_id() : $p->get_id())) {
+        $physical = self::physical($parent ? $parent->get_id() : $p->get_id());
+        if ($physical !== '') {
+            $type = $physical; // hardware and accessories: no key wording
+        } elseif (function_exists('omg_is_currency') && omg_is_currency($parent ? $parent->get_id() : $p->get_id())) {
             $type = 'game_currency';
         }
         if (strcasecmp($attr($p, 'type'), 'Gift') === 0) {
@@ -358,7 +447,13 @@ final class OMG_Markets_Feed
         if ($base['product_type'] !== '') {
             $item['g:product_type'] = $base['product_type'];
         }
-        if ($p->is_virtual() || $p->is_downloadable()) {
+        if (self::physical($parent ? $parent->get_id() : $p->get_id()) !== '') {
+            // Physical goods: the same rate the checkout offers for that country.
+            $rate = self::shipping_rate($cc);
+            if ($rate !== null) {
+                $item['g:shipping'] = [[$cc, self::money($rate, $cur)]];
+            }
+        } elseif ($p->is_virtual() || $p->is_downloadable()) {
             // Delivered digitally: no shipping charge.
             $item['g:shipping'] = [[$cc, self::money(0, $cur)]];
         }

@@ -40,7 +40,38 @@ final class OMG_Markets
                 'worldwide' => '*',
                 'australia' => 'AU',
                 'india' => 'IN',
+                'united-states' => 'US',
+                'united-kingdom' => 'GB',
+                'europe' => self::EUROPE_REGION,
+                'north-america' => 'US,CA,MX',
+                'americas' => 'US,CA,MX,BR,AR,CL,CO,PE',
+                'latin-america' => 'MX,BR,AR,CL,CO,PE',
+                'germany' => 'DE',
+                'france' => 'FR',
+                'canada' => 'CA',
+                'brazil' => 'BR',
+                'argentina' => 'AR',
+                'turkey' => 'TR',
+                'poland' => 'PL',
+                'japan' => 'JP',
+                'mexico' => 'MX',
+                'colombia' => 'CO',
+                'egypt' => 'EG',
+                'nigeria' => 'NG',
+                'south-africa' => 'ZA',
+                'south-korea' => 'KR',
+                'singapore' => 'SG',
+                'taiwan' => 'TW',
+                'middle-east-north-africa' => '',
+                'russia-vpn-activation' => '',
+                // Too vague to promise activation anywhere: kept out of every feed.
+                'asia' => '',
+                'other' => '',
+                'rest-of-the-world' => '',
                 'rest-of-world-row' => '',
+                'russia' => '',
+                'russia-cis' => '',
+                'china' => '',
             ],
             // Product category slug => Google product category ID (https://support.google.com/merchants/answer/6324436).
             'gpc' => [
@@ -53,6 +84,9 @@ final class OMG_Markets
             ],
         ];
     }
+
+    /** Where a "Europe" region key is offered: the EU plus the UK, Norway, Iceland, Liechtenstein, Switzerland. */
+    public const EUROPE_REGION = 'AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE,GB,NO,IS,LI,CH';
 
     /** Every European country we sell to (not Russia or Belarus), each in its own currency. */
     public const EUROPE = [
@@ -83,6 +117,10 @@ final class OMG_Markets
             $saved = is_array($saved) ? $saved : [];
             $def = self::defaults();
             self::$settings = array_merge($def, $saved);
+            if (isset($saved['regions']) && is_array($saved['regions'])) {
+                // Saved choices win; regions the saved map does not know yet use the default mapping.
+                self::$settings['regions'] = array_merge($def['regions'], $saved['regions']);
+            }
             foreach (['markets', 'regions', 'gpc'] as $k) {
                 if (!isset($saved[$k]) || !is_array($saved[$k])) {
                     self::$settings[$k] = $def[$k];
