@@ -95,7 +95,8 @@ OUTPUT_FORMAT = """Output format (always applies, also over the field instructio
   long_description or any other customer-facing field.
 - long_description is Markdown: ## for main sections, ### for subsections, "-" lists, **bold** for emphasis.
   Never use a single # heading.
-- Questions and answers for the FAQ tab go only in faq, not in long_description."""
+- Questions and answers for the FAQ tab go only in faq, not in long_description.
+- Never write "Top Up" or "Top-up" in title or meta_title."""
 
 
 # One prompt per field of the AI answer, edited in AI Studio > Prompts. Each runs for the individual

@@ -466,6 +466,7 @@ async def build_payload(
         )
     else:
         listing_sku = f"{variants[0].sku}-L"
+    name = titles.no_top_up(name)
     short = content.short_description if content else ""
     seo = seo_payload(content)
     keyword: str | None = content.focus_keyword if content else None
@@ -484,6 +485,8 @@ async def build_payload(
             keyword = seo["focus_keyword"]
     elif group is not None and own is not None:
         keyword = titles.game_name(product.canonical_title) if listing else own.focus_keyword
+    if seo.get("title"):
+        seo["title"] = titles.no_top_up(seo["title"])
     return {
         "external_id": listing_external_id(product, listing),
         "sku": listing_sku,

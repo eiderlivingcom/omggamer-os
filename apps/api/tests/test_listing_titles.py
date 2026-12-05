@@ -36,3 +36,10 @@ def test_currency_titles_have_no_top_up_wording() -> None:
     assert titles.listing_title("Roblox 200 Robux", "", "Global", "PC", "key", "game_currency") == (
         "Roblox 200 Robux (Global) (PC)"
     )
+
+
+def test_no_top_up_in_any_title() -> None:
+    assert titles.no_top_up("Roblox 200 Robux (Global) - Top-up") == "Roblox 200 Robux (Global)"
+    assert titles.no_top_up("Fortnite V-Bucks Top Up (Europe) (PC)") == "Fortnite V-Bucks (Europe) (PC)"
+    assert titles.no_top_up("Valorant Points | TopUp") == "Valorant Points"
+    assert titles.no_top_up("Stop Upton Abbey") == "Stop Upton Abbey"

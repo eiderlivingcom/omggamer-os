@@ -81,6 +81,16 @@ def game_name(title: str) -> str:
     return cleaned or (title or "").strip()
 
 
+_TOP_UP = re.compile(r"(?:\s*[-\u2013\u2014|:]\s*)?\b(?:top[\s-]?up)s?\b", re.IGNORECASE)
+
+
+def no_top_up(title: str) -> str:
+    """Titles never say "Top Up", whoever wrote them (AI, supplier or staff)."""
+    cleaned = re.sub(r"\(\s*\)", "", _TOP_UP.sub("", title or ""))
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" -\u2013\u2014|:")
+    return cleaned or (title or "")
+
+
 def device(platform: str) -> str:
     p = (platform or "").strip()
     return "" if p.lower() in _NO_PLATFORM else _DEVICES.get(p.lower(), p)
