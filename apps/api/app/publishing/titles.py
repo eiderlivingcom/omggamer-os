@@ -136,6 +136,16 @@ def listing_title(
         name = f"{name} ({region})"
     if product_type in ("hardware", "accessory"):
         return name
+    if product_type == "game_currency":
+        return name  # "Fortnite 1,000 V-Bucks (Global)": the amount is in the name, no device, store or type
+    if product_type == "gift_card" or delivery == "gift_card":
+        # "Steam Gift Card $20 (United States)": the brand is the platform; "Gift Card" is said once.
+        return name if re.search(r"gift\s*card", name, re.IGNORECASE) else f"{name} - Gift Card"
+    if product_type == "software":
+        # "Microsoft Office 2021 Professional Plus (Global) - Digital Key": a device only for Mac.
+        label = type_label(delivery, product_type)
+        mac = f" ({device(platform)})" if device(platform) == "Mac" else ""
+        return f"{name}{mac} - {label}"
     if device(platform):
         name = f"{name} ({device(platform)})"
     if store(platform):

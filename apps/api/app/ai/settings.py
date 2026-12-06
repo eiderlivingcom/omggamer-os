@@ -96,7 +96,17 @@ OUTPUT_FORMAT = """Output format (always applies, also over the field instructio
 - long_description is Markdown: ## for main sections, ### for subsections, "-" lists, **bold** for emphasis.
   Never use a single # heading.
 - Questions and answers for the FAQ tab go only in faq, not in long_description.
-- Never write "Top Up" or "Top-up" in title or meta_title."""
+- Never write "Top Up" or "Top-up" in title or meta_title.
+- Title formula by product type (the facts give the type, amount, region and platform):
+  game key:      Name Edition (Region) (Device) - Store - Digital Key
+  gift card:     Brand Gift Card Amount (Region), e.g. "Steam Gift Card $20 (United States)".
+                 The amount uses the card's own currency symbol. No device, no "- Gift Card" after the name.
+  game currency: Game Amount Currency name (Region), e.g. "Fortnite 1,000 V-Bucks (Global)".
+                 No device, store or type word.
+  software:      Name Edition and term (Region) - Digital Key, e.g.
+                 "Microsoft Office 2021 Professional Plus (Global) - Digital Key".
+                 Add (Mac) only for Mac versions.
+  Region in brackets only when the facts give one. Never invent an amount, edition or region."""
 
 
 # One prompt per field of the AI answer, edited in AI Studio > Prompts. Each runs for the individual

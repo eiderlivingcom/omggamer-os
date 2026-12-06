@@ -117,6 +117,19 @@ function omg_listing_title(string $name, array $platforms, array $regions, strin
     if (count($regions) === 1) {
         $t .= ' (' . $regions[0] . ')';
     }
+    // Gift cards, game currency and software: "Steam Gift Card $20 (United States)", "Fortnite 1,000 V-Bucks (Global)",
+    // "Microsoft Office 2021 Professional Plus (Global) - Digital Key". No device or store; same as the OS (titles.py).
+    if ($type === 'game_currency') {
+        return ($buy ? 'Buy ' : '') . $t;
+    }
+    if ($type === 'gift_card') {
+        $t .= preg_match('/gift\s*card/i', $name) ? '' : ' - Gift Card';
+        return ($buy ? 'Buy ' : '') . $t;
+    }
+    if ($type === 'software') {
+        $mac = in_array('Mac', array_map('omg_title_devices', $platforms), true) ? ' (Mac)' : '';
+        return ($buy ? 'Buy ' : '') . $t . $mac . ' - Digital Key';
+    }
     $devices = [];
     foreach (array_slice($platforms, 0, 4) as $pl) {
         foreach (explode(' / ', omg_title_devices($pl)) as $d) {

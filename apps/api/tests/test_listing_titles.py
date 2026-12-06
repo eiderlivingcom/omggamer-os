@@ -34,8 +34,22 @@ def test_a_suffix_already_in_the_title_is_removed() -> None:
 
 def test_currency_titles_have_no_top_up_wording() -> None:
     assert titles.listing_title("Roblox 200 Robux", "", "Global", "PC", "key", "game_currency") == (
-        "Roblox 200 Robux (Global) (PC)"
+        "Roblox 200 Robux (Global)"
     )
+
+
+def test_gift_card_and_software_titles() -> None:
+    t = titles.listing_title
+    assert t("Steam Gift Card $20", "", "United States", "Steam", "gift_card", "gift_card") == (
+        "Steam Gift Card $20 (United States)"
+    )
+    assert t("Xbox $25", "", "United States", "Xbox", "gift_card", "gift_card") == (
+        "Xbox $25 (United States) - Gift Card"
+    )
+    assert t("Microsoft Office 2021 Professional Plus", "", "Global", "PC", "key", "software") == (
+        "Microsoft Office 2021 Professional Plus (Global) - Digital Key"
+    )
+    assert t("Final Cut", "", "Global", "Mac", "key", "software") == "Final Cut (Global) (Mac) - Digital Key"
 
 
 def test_no_top_up_in_any_title() -> None:
