@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Markdown } from "@/components/markdown";
+import { ContentEditor } from "@/components/content-editor";
 import { Button, Card, Notice, Pill, fmtDate } from "@/components/ui";
 import { api, ApiError, type ContentSections, type ProductDetail } from "@/lib/api";
 
@@ -179,14 +180,17 @@ export function ListingsPanel({
   reload,
   canWrite,
   canApprove,
+  canPublish = false,
 }: {
   p: ProductDetail;
   listings: Listing[];
   reload: () => Promise<void>;
   canWrite: boolean;
   canApprove: boolean;
+  canPublish?: boolean;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const written = listings.filter((l) => l.content).length;
@@ -264,6 +268,11 @@ export function ListingsPanel({
               {isOpen && (
                 <div id={id} className="space-y-4 border-t border-ink-100 px-4 py-4">
                   <div className="flex flex-wrap gap-2">
+                    {canWrite && l.content && (
+                      <Button variant="ghost" disabled={busy} onClick={() => setEditing(editing === l.listing ? null : l.listing)}>
+                        {editing === l.listing ? "Close editor" : "Edit text"}
+                      </Button>
+                    )}
                     {canWrite && (
                       <Button variant="ghost" disabled={busy} onClick={() => run("generate", { listings: [l.listing] }, (r) => (r.queued ? "Queued." : "Already queued."))}>
                         {l.content ? "Rewrite this listing" : "Write this listing"}
@@ -280,7 +289,9 @@ export function ListingsPanel({
                   )}
                   {l.live && <MerchantBox productId={p.id} listing={l.listing} canWrite={canWrite} />}
                   {l.job_error && <Notice tone="bad">{l.job_error}</Notice>}
-                  {l.content ? <Body c={l.content} media={p.media} /> : <p className="text-sm text-ink-500">Nothing written for this listing yet.</p>}
+                  {l.content && editing === l.listing ? (
+                    <ContentEditor productId={p.id} listing={l.listing} initial={l.content} canPublish={canPublish} onDone={reload} onCancel={() => setEditing(null)} />
+                  ) : l.content ? <Body c={l.content} media={p.media} /> : <p className="text-sm text-ink-500">Nothing written for this listing yet.</p>}
                 </div>
               )}
             </li>

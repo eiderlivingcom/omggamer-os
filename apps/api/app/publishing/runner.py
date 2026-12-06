@@ -552,6 +552,8 @@ async def build_payload(
         "seo": seo,
         # Which approved content version this is (the runner decides whether a live product takes it).
         "content_version": str(content.id) if content else "",
+        # Text edited by hand in the OS (not written by the AI): its title is sent to live products too.
+        "title_edited": bool(content is not None and getattr(content, "origin", "") == "manual"),
         # Store page sections, in the meta keys the product page and its editor read. Sent only when the
         # content has them (content written before sections existed leaves the store's sections alone).
         **({"content_meta": section_meta(content.sections)} if content and content.sections else {}),
@@ -660,6 +662,7 @@ class Publisher:
                     continue
 
                 content_version = str(payload.get("content_version") or "")
+                title_edited = bool(payload.pop("title_edited", False))
                 if (
                     mapping is not None
                     and content_version
@@ -668,7 +671,8 @@ class Publisher:
                     # A newer approved content version than the live product has: it replaces the store's
                     # texts, SEO and sections (otherwise a live product only takes prices and stock).
                     payload["replace_content"] = True
-                    payload["keep_title"] = True  # existing products keep the title they are known by
+                    if not title_edited:
+                        payload["keep_title"] = True  # existing products keep the title they are known by
                 if mapping is None or mapping.sync_status != "synced":
                     # A new listing gets the images under their SEO names, served from OS for this run only.
                     payload["images"] = await media_staging.stage_images(product.id, payload["images"])

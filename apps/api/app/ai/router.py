@@ -12,6 +12,7 @@ from sqlalchemy import Select, func, insert, literal, select, update
 from app.ai import listings as listing_mod
 from app.ai import queue as ai_queue
 from app.ai import settings as ai_settings
+from app.ai.edit import ContentEditIn, ListingEditIn, apply_text, merged_sections
 from app.ai.openai_client import AiError, OpenAIClient
 from app.core.deps import DB, CurrentUser, require
 from app.core.errors import AppError
@@ -937,3 +938,125 @@ async def approve_listings(
     )
     await db.commit()
     return {"approved": n}
+
+
+# ------------------------------------------------------------------ editing AI content by hand
+
+
+def _status_for(actor: User) -> str:
+    """Edited text goes live with the next publish if the editor may approve it, else it awaits review."""
+    from app.core.rbac import permissions_for
+
+    return "approved" if "publishing:approve" in permissions_for(actor.role.key) else "pending_review"
+
+
+@router.put("/products/{product_id}/content", response_model=dict[str, Any])
+async def edit_product_content(
+    product_id: uuid.UUID,
+    body: ContentEditIn,
+    request: Request,
+    db: DB,
+    actor: User = require("content:write"),
+) -> dict[str, Any]:
+    """Save a hand-edited version of the product-wide text. Publishing sends it to the store."""
+    product = await _product(db, product_id)
+    locale = str((await ai_settings.get_settings(db)).get("locale") or "en")
+    cur = (
+        await db.execute(
+            select(ProductContent).where(
+                ProductContent.product_id == product.id,
+                ProductContent.locale == locale,
+                ProductContent.is_current.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    if cur is None:
+        raise AppError(404, "no_content", "There is no AI text to edit yet. Generate it first.")
+    status = _status_for(actor)
+    new = ProductContent(
+        product_id=product.id,
+        locale=locale,
+        version=cur.version + 1,
+        is_current=True,
+        origin="manual",
+        title=cur.title,
+        short_description=cur.short_description,
+        long_description=cur.long_description,
+        meta_title=cur.meta_title,
+        meta_description=cur.meta_description,
+        image_alt_text=cur.image_alt_text,
+        tags=cur.tags,
+        content_status=status,
+        model=None,
+        prompt_version=None,
+        generated_at=_now(),
+        created_by=actor.id,
+        suggested_category=cur.suggested_category,
+        structured_info=cur.structured_info,
+        review_flags=[],
+        source_hash=cur.source_hash,
+        focus_keyword=cur.focus_keyword,
+        sections=merged_sections(cur.sections, body.sections),
+    )
+    warnings = apply_text(new, body)
+    cur.is_current = False
+    await db.flush()  # the old version stops being current before the new one is inserted
+    db.add(new)
+    await record(
+        db,
+        "ai.content_edited",
+        actor=actor,
+        entity_type="product",
+        entity_id=str(product.id),
+        summary=f"Edited the product text of {product.canonical_title} (version {new.version})",
+        request=request,
+    )
+    await db.commit()
+    return {"version": new.version, "status": status, "warnings": warnings, "id": str(new.id)}
+
+
+@router.put("/products/{product_id}/listings/content", response_model=dict[str, Any])
+async def edit_listing_content(
+    product_id: uuid.UUID,
+    body: ListingEditIn,
+    request: Request,
+    db: DB,
+    actor: User = require("content:write"),
+) -> dict[str, Any]:
+    """Save hand-edited text of one store listing. The listing takes it again on its next publish."""
+    product = await _product(db, product_id)
+    row = (
+        await db.execute(
+            select(ListingContent).where(
+                ListingContent.product_id == product.id, ListingContent.listing == body.listing
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise AppError(404, "no_content", "This listing has no text to edit yet. Write it first.")
+    status = _status_for(actor)
+    edit = body.model_copy(update={"title": None})  # a listing's title follows the title formula
+    warnings = apply_text(row, edit)
+    row.sections = merged_sections(row.sections, body.sections)
+    row.content_status = status
+    row.review_flags = []
+    # The store's copy of this listing's text is out of date: the next publish replaces it.
+    await db.execute(
+        update(StorefrontProductMapping)
+        .where(
+            StorefrontProductMapping.product_id == product.id,
+            StorefrontProductMapping.listing == body.listing,
+        )
+        .values(pushed_content_id=None)
+    )
+    await record(
+        db,
+        "ai.listing_edited",
+        actor=actor,
+        entity_type="product",
+        entity_id=str(product.id),
+        summary=f"Edited the text of listing {body.listing or 'main'} of {product.canonical_title}",
+        request=request,
+    )
+    await db.commit()
+    return {"status": status, "warnings": warnings}

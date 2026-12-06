@@ -67,3 +67,38 @@ async def test_each_listing_gets_and_publishes_its_own_content(
     assert len({x["url"] for x in live}) == 2 and all(
         x["url"].startswith("https://store.test/products/") for x in live
     )
+
+    # Hand edits: saved, approved, and sent to the live product by the next publish.
+    first = live[0]
+    r = await client.put(
+        f"/api/v1/ai/products/{pid}/listings/content",
+        json={
+            "listing": first["listing"],
+            "long_description": "## About\n\nEdited by hand.",
+            "meta_title": "x" * 70,
+            "sections": {"faq": [{"q": "Does it work?", "a": "Yes."}], "product_pills": ["A", "B", "C"]},
+        },
+    )
+    assert r.status_code == 200 and r.json()["status"] == "approved", r.text
+    assert "SEO title is 70 characters" in r.json()["warnings"][0]
+    after = (await client.get(f"/api/v1/ai/products/{pid}/listings")).json()
+    edited = next(x for x in after if x["listing"] == first["listing"])
+    assert edited["content"]["long_description"] == "## About\n\nEdited by hand."
+    assert edited["content"]["sections"]["faq"] == [{"q": "Does it work?", "a": "Yes."}]
+    published.clear()
+    await client.post(
+        "/api/v1/catalogue/products/bulk", json={"action": "publish", "product_ids": [str(pid)]}
+    )
+    assert (await publisher().run(published[0])).state == "done"
+    assert any("Edited by hand." in b["body"]["description"] for b in store.products.values())
+    # Nothing to edit without text.
+    missing = await client.put(f"/api/v1/ai/products/{pid}/listings/content", json={"listing": "nope"})
+    assert missing.status_code == 404
+    # The product-wide text is versioned: an edit is a new manual version, approved.
+    whole = await client.put(
+        f"/api/v1/ai/products/{pid}/content", json={"title": "Hades by hand", "short_description": "Short."}
+    )
+    assert whole.status_code == 200 and whole.json()["status"] == "approved" and whole.json()["version"] >= 2
+    versions = (await client.get(f"/api/v1/catalogue/products/{pid}/content")).json()
+    cur = next(v for v in versions if v["is_current"])
+    assert cur["origin"] == "manual" and cur["title"] == "Hades by hand"

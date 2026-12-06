@@ -17,6 +17,7 @@ import {
   type PublishingHistory,
   type SupplierProductDetail,
 } from "@/lib/api";
+import { ContentEditor } from "@/components/content-editor";
 import { ListingsPanel, useListings } from "@/components/listing-content";
 import { Markdown } from "@/components/markdown";
 import { useSession } from "@/lib/session";
@@ -239,6 +240,7 @@ export default function ProductPage() {
   const [original, setOriginal] = useState<SupplierProductDetail | null>(null);
   const [originalId, setOriginalId] = useState<string | null>(null);
   const [versions, setVersions] = useState<Content[] | null>(null);
+  const [editingText, setEditingText] = useState(false);
   const [history, setHistory] = useState<PublishingHistory | null>(null);
   const [activity, setActivity] = useState<Activity[] | null>(null);
   const [cats, setCats] = useState<{ id: string; name: string }[]>([]);
@@ -481,7 +483,7 @@ export default function ProductPage() {
             )}
           </Card>
           {listings && listings.length > 0 && (
-            <ListingsPanel p={p} listings={listings} reload={reloadListings} canWrite={can("content:write")} canApprove={can("publishing:approve")} />
+            <ListingsPanel p={p} listings={listings} reload={reloadListings} canWrite={can("content:write")} canApprove={can("publishing:approve")} canPublish={can("publishing:manage")} />
           )}
           {!c ? (
             <Card><Empty title="No AI content yet">Use “Generate AI content”. The supplier’s original text stays untouched either way.</Empty></Card>
@@ -491,7 +493,19 @@ export default function ProductPage() {
                 {listings && listings.length > 0 ? "Product-wide AI text (used by a listing until its own text is approved)" : `AI version ${c.version}`}
               </summary>
               <div className="mt-3 space-y-6">
-                <Card title={`AI version ${c.version}`} aside={<AiStatus value={c.content_status} />}>
+                <Card title={`AI version ${c.version}`} aside={<div className="flex items-center gap-2"><AiStatus value={c.content_status} />{can("content:write") && <Button variant="ghost" onClick={() => setEditingText(!editingText)}>{editingText ? "Close editor" : "Edit text"}</Button>}</div>}>
+                  {editingText ? (
+                    <ContentEditor
+                      productId={p.id}
+                      initial={c}
+                      canPublish={can("publishing:manage")}
+                      onDone={async () => {
+                        setVersions(await api<Content[]>(`/catalogue/products/${id}/content`));
+                        await load();
+                      }}
+                      onCancel={() => setEditingText(false)}
+                    />
+                  ) : (<>
                   <h3 className="font-semibold text-ink-900">{c.title ?? "—"}</h3>
                   {c.short_description && <p className="mt-2 text-sm font-medium text-ink-800">{c.short_description}</p>}
                   <div className="mt-2">
@@ -514,8 +528,9 @@ export default function ProductPage() {
                       <Notice tone="bad">Needs a check: {(c.review_flags as string[]).join("; ")}</Notice>
                     </div>
                   )}
+                  </>)}
                 </Card>
-                <SectionsCard s={c.sections ?? {}} />
+                {!editingText && <SectionsCard s={c.sections ?? {}} />}
               </div>
             </details>
           )}
