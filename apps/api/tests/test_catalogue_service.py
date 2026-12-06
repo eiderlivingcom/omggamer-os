@@ -1,6 +1,7 @@
 """CatalogueService: grouping, idempotent ingest, offer updates, fact protection, merges and categories."""
 
 import asyncio
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -276,3 +277,73 @@ async def test_category_move_rejects_cycles() -> None:
         assert dup.slug == "action-2"
         with pytest.raises(AppError, match="subcategories first"):
             await svc.delete_category(games)
+
+
+async def test_gift_card_face_values_are_separate_products_and_existing_ones_split() -> None:
+    from app.catalogue import amounts
+
+    async with get_sessionmaker()() as db:
+        k = await _kinguin(db)
+        svc = CatalogueService(db)
+        a = await svc.ingest(
+            k,
+            item(
+                "g1",
+                "PlayStation Network Card 15 GBP (UK)",
+                "PlayStation 4",
+                region="United Kingdom",
+                base_title="PlayStation Network Card",
+                product_type="gift_card",
+                activation_type="gift_card",
+            ),
+        )
+        b = await svc.ingest(
+            k,
+            item(
+                "g2",
+                "PlayStation Network Card 25 GBP (UK)",
+                "PlayStation 4",
+                region="United Kingdom",
+                base_title="PlayStation Network Card",
+                product_type="gift_card",
+                activation_type="gift_card",
+            ),
+        )
+        assert a.product_id != b.product_id
+        pa = await db.get(Product, a.product_id)
+        assert pa is not None and pa.canonical_title == "PlayStation Network Card 15 GBP"
+
+        # An old product that already mixes both amounts is split by face value.
+        old = Product(
+            canonical_title="PSN Mixed", slug="psn-mixed", match_key="psn mixed", product_type="gift_card"
+        )
+        db.add(old)
+        await db.flush()
+        v = ProductVariant(
+            product_id=old.id, sku="OMG-OLD-1", platform="PlayStation 4", region="Global", variant_key="x"
+        )
+        db.add(v)
+        await db.flush()
+        for ext, title in (("m1", "PSN Card 5 EUR"), ("m2", "PSN Card 10 EUR"), ("m3", "PSN Card 10 EUR DE")):
+            db.add(
+                SupplierProduct(
+                    supplier_id=k.id,
+                    external_product_id=ext,
+                    original_title=title,
+                    product_id=old.id,
+                    variant_id=v.id,
+                )
+            )
+        await db.flush()
+        preview = await amounts.plan(db, old)
+        assert preview["splittable"] and preview["keeps"] == "10 EUR"
+        res = await amounts.split(db, old)
+        assert res["kept"]["title"] == "PSN Mixed 10 EUR"
+        assert [c["title"] for c in res["created"]] == ["PSN Mixed 5 EUR"]
+        new_id = uuid.UUID(res["created"][0]["id"])
+        moved = (
+            await db.execute(select(SupplierProduct).where(SupplierProduct.external_product_id == "m1"))
+        ).scalar_one()
+        assert moved.product_id == new_id and moved.variant_id != v.id
+        with pytest.raises(AppError):
+            await amounts.split(db, old)

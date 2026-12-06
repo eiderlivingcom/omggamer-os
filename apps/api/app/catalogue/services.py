@@ -13,7 +13,7 @@ from decimal import Decimal
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalogue import sku
+from app.catalogue import amounts, sku
 from app.catalogue.matching import find_by_alias, suggest_for
 from app.catalogue.normalize import base_title, match_key, payload_checksum, slugify, variant_key
 from app.catalogue.repositories import (
@@ -148,6 +148,13 @@ class CatalogueService:
                 return await self.products.resolve_master(existing), False
         title = (item.base_title or base_title(item.original_title)).strip()
         key = match_key(item.base_title or item.original_title) or slugify(item.original_title)
+        amount = amounts.amount_of(item.original_title) if item.product_type == "gift_card" else None
+        if amount:
+            # Each face value is its own product ("PlayStation Network Card £15"), never one product for all.
+            title = amounts.titled(title, amount)
+            key = match_key(
+                f"{item.base_title or base_title(item.original_title)} {amounts.key_part(amount)}"
+            )
         steam = str((item.variant_attributes or {}).get("steam_app_id") or "").strip()
         if steam.isdigit():
             # Same Steam app = same game, whatever each supplier calls it ("GTA V", "Grand Theft Auto V").

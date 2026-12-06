@@ -290,6 +290,28 @@ export default function ProductPage() {
     }
   }
 
+  async function splitByAmount() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const plan = await api<{ splittable: boolean; keeps: string | null; groups: { amount: string; title: string; supplier_records: number }[] }>(`/catalogue/products/${id}/split-by-amount`);
+      if (!plan.splittable) {
+        setNotice("This card has one face value or none, so there is nothing to split.");
+        return;
+      }
+      const lines = plan.groups.map((g) => `${g.title} (${g.supplier_records} supplier records)${g.amount === plan.keeps ? " stays on this product" : " becomes a new draft product"}`).join("\n");
+      if (!window.confirm(`Split this gift card by face value?\n\n${lines}\n\nThe AI text written for its listings is removed and has to be written again.`)) return;
+      const r = await api<{ created: { id: string; title: string }[] }>(`/catalogue/products/${id}/split-by-amount`, { method: "POST" });
+      setNotice(`Split into ${r.created.length + 1} products: ${r.created.map((x) => x.title).join(", ")} are new.`);
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "That did not work.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error && !p) return <Notice tone="bad">{error}</Notice>;
   if (!p) return <div className="h-64 animate-pulse rounded-xl bg-ink-50" />;
 
@@ -326,6 +348,9 @@ export default function ProductPage() {
             <Button variant="ghost" disabled={busy} onClick={() => act(c ? "regenerate_ai" : "generate_ai", c ? "Generate a new AI version? The current one is kept in the version history." : undefined)}>
               {c ? "Regenerate AI" : "Generate AI content"}
             </Button>
+          )}
+          {can("catalogue:write") && p.product_type === "gift_card" && (
+            <Button variant="ghost" disabled={busy} onClick={splitByAmount}>Split by amount</Button>
           )}
           {can("publishing:approve") && <Button disabled={busy} onClick={() => act("approve")}>Approve</Button>}
           {can("publishing:approve") && <Button variant="ghost" disabled={busy} onClick={() => act("reject")}>Reject</Button>}

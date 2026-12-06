@@ -1,12 +1,13 @@
 """Catalogue API: products, supplier records, categories, suppliers and storefronts."""
 
 import uuid
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from sqlalchemy import select, update
 
 from app.ai import queue as ai_queue
+from app.catalogue import amounts
 from app.catalogue.bulk import BulkService
 from app.catalogue.repositories import StorefrontRepository, SupplierRepository
 from app.catalogue.schemas import (
@@ -276,6 +277,39 @@ async def merge_product(
     await db.commit()
     await db.refresh(target)
     return await _detail(db, target)
+
+
+@router.get("/catalogue/products/{product_id}/split-by-amount", response_model=dict[str, Any])
+async def split_by_amount_plan(
+    product_id: uuid.UUID, db: DB, _: User = require("catalogue:read")
+) -> dict[str, Any]:
+    """What splitting a gift card by face value would create. Changes nothing."""
+    return await amounts.plan(db, await _product(db, product_id))
+
+
+@router.post("/catalogue/products/{product_id}/split-by-amount", response_model=dict[str, Any])
+async def split_by_amount(
+    product_id: uuid.UUID,
+    request: Request,
+    db: DB,
+    actor: CurrentUser,
+    _: User = require("catalogue:write"),
+) -> dict[str, Any]:
+    p = await _product(db, product_id)
+    title = p.canonical_title
+    res = await amounts.split(db, p)
+    await record(
+        db,
+        "product.split_by_amount",
+        actor=actor,
+        entity_type="product",
+        entity_id=str(product_id),
+        summary=f"Split {title} into {len(res['created']) + 1} products by face value",
+        data=res,
+        request=request,
+    )
+    await db.commit()
+    return res
 
 
 @router.put("/catalogue/products/{product_id}/categories", response_model=ProductDetail)
