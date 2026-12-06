@@ -25,6 +25,9 @@ router = APIRouter(tags=["storefront content"])
 SECTIONS = {
     "flash": "Flash deals",
     "best": "Best selling games",
+    "software": "Software",
+    "gift_cards": "Gift cards",
+    "game_currency": "Game currency",
     "accounts": "Game accounts",
     "hardware": "Hardware",
     "accessories": "Accessories",

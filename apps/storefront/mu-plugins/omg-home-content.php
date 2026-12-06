@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-/** Product IDs chosen in OMGGamer OS for a home section (flash, best, accounts, hardware, accessories). */
+/** Product IDs chosen in OMGGamer OS for a home section (flash, best, software, gift_cards, game_currency, accounts, hardware, accessories). */
 function omg_home_section(string $key): array
 {
     $c = get_option('omg_storefront_content', []);
@@ -26,6 +26,9 @@ final class OMG_Home_Content
     private const LOOPS = [
         '3ea92f' => 'flash',
         '6296d9' => 'best',
+        '1zwdgr' => 'software',
+        '81dupo' => 'gift_cards',
+        '0pcf3r' => 'game_currency',
         'be38bf' => 'accounts',
         '3eh28h' => 'hardware',
         '986d0j' => 'accessories',
@@ -35,6 +38,28 @@ final class OMG_Home_Content
     {
         add_filter('bricks/posts/query_vars', [__CLASS__, 'query'], 20, 3);
         add_action('template_redirect', [__CLASS__, 'start_banners'], 5);
+        add_filter('bricks/element/render', [__CLASS__, 'hide_empty'], 10, 2);
+    }
+
+    /** Home sections (section element id => [section key, product_cat slug]) that vanish while they have nothing to show. */
+    private const AUTO_HIDE = [
+        '52g9pc' => ['software', 'software'],
+        'uwvjgn' => ['gift_cards', 'gift-cards'],
+        'dc4osh' => ['game_currency', 'game-currency'],
+    ];
+
+    public static function hide_empty($render, $element)
+    {
+        $id = (string) ($element->id ?? '');
+        if (!isset(self::AUTO_HIDE[$id])) {
+            return $render;
+        }
+        [$key, $slug] = self::AUTO_HIDE[$id];
+        if (omg_home_section($key)) {
+            return $render;
+        }
+        $t = get_term_by('slug', $slug, 'product_cat');
+        return ($t && (int) $t->count > 0) ? $render : false;
     }
 
     public static function query($vars, $settings, $element_id)
