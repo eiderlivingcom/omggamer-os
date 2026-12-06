@@ -15,7 +15,16 @@ from app.ai import settings as ai_settings
 from app.ai.openai_client import AiError, OpenAIClient
 from app.core.deps import DB, CurrentUser, require
 from app.core.errors import AppError
-from app.db.models import AiJob, AiPrompt, ListingContent, Product, ProductContent, User
+from app.db.models import (
+    AiJob,
+    AiPrompt,
+    ListingContent,
+    Product,
+    ProductContent,
+    StorefrontProductMapping,
+    SyncLog,
+    User,
+)
 from app.db.models.jobs import ACTIVE_JOB_STATUSES
 from app.modules.audit.service import record
 
@@ -736,6 +745,9 @@ class ListingOut(BaseModel):
     variants: int
     job_status: str | None = None
     job_error: str | None = None
+    # The listing's page on the store, once it has been published there; live = the page is public right now.
+    url: str | None = None
+    live: bool = False
     content: dict[str, Any] | None = None
 
 
@@ -776,10 +788,39 @@ async def product_listings(product_id: uuid.UUID, db: DB, _: CurrentUser) -> lis
         )
     ).scalars():
         jobs[str(j.listing)] = j
+    mapped = {
+        m.listing: m
+        for m in (
+            await db.execute(
+                select(StorefrontProductMapping).where(StorefrontProductMapping.product_id == product.id)
+            )
+        ).scalars()
+    }
+    # The store's address of each listing is in the answer to its latest successful publish.
+    links: dict[str, tuple[str, str | None]] = {}
+    for log in (
+        await db.execute(
+            select(SyncLog)
+            .where(
+                SyncLog.product_id == product.id,
+                SyncLog.status == "success",
+                SyncLog.operation.in_(("create", "update")),
+            )
+            .order_by(SyncLog.created_at.desc())
+            .limit(300)
+        )
+    ).scalars():
+        r = log.response or {}
+        key = "" if r.get("listing") in (None, "main") else str(r["listing"])
+        if r.get("permalink") and key not in links:
+            links[key] = (str(r["permalink"]), r.get("status"))
     out = []
     for key, group, title, ids in await listing_mod.listing_specs(db, product):
         c = contents.get(key)
         job = jobs.get(key)
+        m = mapped.get(key)
+        url, wp_status = links.get(key, (None, None))
+        live = bool(m and m.sync_status == "synced" and url and wp_status in (None, "publish"))
         out.append(
             ListingOut(
                 listing=key,
@@ -788,6 +829,8 @@ async def product_listings(product_id: uuid.UUID, db: DB, _: CurrentUser) -> lis
                 variants=len(ids),
                 job_status=job.status if job else None,
                 job_error=job.error_message if job and job.status in ("failed", "queued", "paused") else None,
+                url=url if m else None,
+                live=live,
                 content=None
                 if c is None
                 else {

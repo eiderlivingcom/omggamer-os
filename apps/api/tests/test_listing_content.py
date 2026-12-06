@@ -30,6 +30,7 @@ async def test_each_listing_gets_and_publishes_its_own_content(
 
     listings = (await client.get(f"/api/v1/ai/products/{pid}/listings")).json()
     assert len(listings) == 2 and all(x["content"] is None for x in listings)
+    assert all(x["url"] is None and x["live"] is False for x in listings)  # nothing published yet
     assert {x["title"] for x in listings} == {
         "Hades (Global) (PC) - Steam - Digital Key",
         "Hades (Global) (Nintendo Switch) - Nintendo eShop - Digital Key",
@@ -60,3 +61,9 @@ async def test_each_listing_gets_and_publishes_its_own_content(
     bodies = [b["body"] for b in store.products.values()]
     assert len({b["description"] for b in bodies}) == 2
     assert len({b["content_meta"]["omg_faq"] for b in bodies}) == 2
+    # Each listing now shows its own live address on the store.
+    live = (await client.get(f"/api/v1/ai/products/{pid}/listings")).json()
+    assert all(x["live"] for x in live)
+    assert len({x["url"] for x in live}) == 2 and all(
+        x["url"].startswith("https://store.test/products/") for x in live
+    )

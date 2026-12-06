@@ -83,6 +83,7 @@ class FakeStore:
                 "product_id": self.products[ext]["id"],
                 "created": created,
                 "status": body["status"],
+                "permalink": f"https://store.test/products/{body['slug']}/",
                 "variations": {
                     v["variant_id"]: self.products[ext]["id"] * 10 + i for i, v in enumerate(body["variants"])
                 },

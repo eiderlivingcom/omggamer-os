@@ -27,6 +27,8 @@ export type Listing = {
   variants: number;
   job_status: string | null;
   job_error: string | null;
+  url: string | null;
+  live: boolean;
   content: ListingContent | null;
 };
 
@@ -177,22 +179,33 @@ export function ListingsPanel({
           const id = `listing-${l.listing || "main"}`;
           return (
             <li key={l.listing || "main"}>
-              <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(isOpen ? null : l.listing)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-ink-50">
-                <span aria-hidden="true" className="w-4 text-ink-500">{isOpen ? "▾" : "▸"}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ink-900">{l.title}</span>
-                  <span className="block text-xs text-ink-500">{l.label}</span>
+              <div className="flex items-center hover:bg-ink-50">
+                <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(isOpen ? null : l.listing)} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left">
+                  <span aria-hidden="true" className="w-4 text-ink-500">{isOpen ? "▾" : "▸"}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-ink-900">{l.title}</span>
+                    <span className="block text-xs text-ink-500">{l.label}</span>
+                  </span>
+                  {l.job_status === "queued" || l.job_status === "running" ? (
+                    <Pill tone="info">{l.job_status === "running" ? "writing" : "queued"}</Pill>
+                  ) : !l.content ? (
+                    <Pill>not written</Pill>
+                  ) : l.content.content_status === "approved" ? (
+                    <Pill tone="ok">approved</Pill>
+                  ) : (
+                    <Pill tone="warn">needs review</Pill>
+                  )}
+                </button>
+                <span className="w-28 shrink-0 pr-3 text-right text-sm">
+                  {l.live && l.url ? (
+                    <a href={l.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline" aria-label={`Open ${l.title} on the store`}>
+                      Live link ↗
+                    </a>
+                  ) : (
+                    <span className="text-xs text-ink-400">{l.url ? "Not live" : "Not published"}</span>
+                  )}
                 </span>
-                {l.job_status === "queued" || l.job_status === "running" ? (
-                  <Pill tone="info">{l.job_status === "running" ? "writing" : "queued"}</Pill>
-                ) : !l.content ? (
-                  <Pill>not written</Pill>
-                ) : l.content.content_status === "approved" ? (
-                  <Pill tone="ok">approved</Pill>
-                ) : (
-                  <Pill tone="warn">needs review</Pill>
-                )}
-              </button>
+              </div>
               {isOpen && (
                 <div id={id} className="space-y-4 border-t border-ink-100 px-4 py-4">
                   <div className="flex flex-wrap gap-2">
@@ -205,6 +218,11 @@ export function ListingsPanel({
                       <Button disabled={busy} onClick={() => run("approve", { listings: [l.listing] }, () => "Approved. Publish to send it to the store.")}>Approve</Button>
                     )}
                   </div>
+                  {l.live && l.url && (
+                    <Field k="Live link">
+                      <a href={l.url} target="_blank" rel="noopener noreferrer" className="break-all text-brand-700 hover:underline">{l.url}</a>
+                    </Field>
+                  )}
                   {l.job_error && <Notice tone="bad">{l.job_error}</Notice>}
                   {l.content ? <Body c={l.content} media={p.media} /> : <p className="text-sm text-ink-500">Nothing written for this listing yet.</p>}
                 </div>
