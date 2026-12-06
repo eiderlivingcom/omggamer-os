@@ -676,6 +676,25 @@ async def _promotions() -> str:
         await engine.dispose()
 
 
+@celery_app.task(base=ReliableTask, name="audit.tick")  # type: ignore[misc]
+def audit_tick() -> str:
+    """Store health: check the next batch of live listings and tell staff about new problems."""
+    return asyncio.run(_audit())
+
+
+async def _audit() -> str:
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.audit.service import run_batch
+
+    engine = _session_engine()
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            return str(await run_batch(db))
+    finally:
+        await engine.dispose()
+
+
 @celery_app.task(base=ReliableTask, name="orders.preorders")  # type: ignore[misc]
 def orders_preorders() -> str:
     """Pre-orders: tell staff when a supplier has stock again; move unpaid deposits to the balance."""

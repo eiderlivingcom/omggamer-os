@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app import __version__
 from app.ai.router import router as ai_router
 from app.analytics.router import router as analytics_router
+from app.audit.router import router as store_audit_router
 from app.automation.router import router as automation_router
 from app.catalogue.matching_router import router as matching_router
 from app.catalogue.router import router as catalogue_router
@@ -116,6 +117,7 @@ def create_app() -> FastAPI:
         promotions_router,
         analytics_router,
         automation_router,
+        store_audit_router,
     ):
         api.include_router(r)
     app.include_router(api)

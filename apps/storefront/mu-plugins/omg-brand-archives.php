@@ -5,7 +5,7 @@
  *              archive template as collections, platforms, genres and regions: hero, filters, product cards and
  *              the SEO block (about, quick facts, FAQs, related links) from omg-seo. Product pages link the
  *              publisher and developer to these archives.
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 
 if (!defined('ABSPATH')) {
@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 
 final class OMG_Brand_Archives
 {
-    public const TAXONOMIES = ['pa_publishers', 'pa_developers', 'pa_languages'];
+    public const TAXONOMIES = ['pa_publishers', 'pa_developers', 'pa_languages', 'product_brand'];
     private const TEMPLATE = 'omg-product-archive-shop-collections-genres-platforms-regions';
 
     public static function init(): void
@@ -75,7 +75,7 @@ final class OMG_Brand_Archives
         if (!is_string($html) || strpos($html, 'omg-ar-kicker') === false || !is_tax(self::TAXONOMIES)) {
             return $html;
         }
-        $label = is_tax('pa_publishers') ? 'Publisher' : 'Developer';
+        $label = is_tax('pa_publishers') ? 'Publisher' : (is_tax('product_brand') ? 'Brand' : 'Developer');
         $html = (string) preg_replace('#(<span[^>]*class="[^"]*omg-ar-kicker[^"]*"[^>]*>)[^<]*(</span>)#', '${1}' . $label . '$2', $html, 1);
         // The template's own script relabels the kicker after load: keep ours.
         $js = '<script id="omg-brand-kicker">(function(){var k=document.querySelector(".omg-ar-kicker");if(!k)return;var t=' . wp_json_encode($label) . ';'

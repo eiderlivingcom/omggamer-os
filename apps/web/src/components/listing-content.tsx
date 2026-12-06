@@ -118,6 +118,61 @@ function Body({ c, media }: { c: ListingContent; media: ProductDetail["media"] }
   );
 }
 
+type Merchant = { title?: string; description?: string; brand?: string; product_type?: string; gpc?: string; exclude?: string };
+
+/** Data only Google Merchant Center gets for this listing. Empty fields use the website's text. */
+function MerchantBox({ productId, listing, canWrite }: { productId: string; listing: string; canWrite: boolean }) {
+  const [m, setM] = useState<Merchant | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  useEffect(() => {
+    api<{ merchant: Merchant; draft: { description: string } | null }>(`/merchant/${productId}?listing=${encodeURIComponent(listing)}`)
+      .then((r) => {
+        setM(r.merchant);
+        setDraft(r.draft?.description ?? null);
+      })
+      .catch((e) => setMsg({ tone: "bad", text: e instanceof ApiError ? e.message : "Could not load." }));
+  }, [productId, listing]);
+  if (!m) return msg ? <Notice tone="bad">{msg.text}</Notice> : <p className="text-sm text-ink-500">Loading Merchant data…</p>;
+  const set = (k: keyof Merchant, v: string) => setM({ ...m, [k]: v });
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(`/merchant/${productId}`, {
+        method: "PUT",
+        json: { listing, title: m?.title ?? "", description: m?.description ?? "", brand: m?.brand ?? "", product_type: m?.product_type ?? "", gpc: m?.gpc ?? "", exclude: m?.exclude === "1" },
+      });
+      setMsg({ tone: "ok", text: "Saved. The Merchant feed updates within minutes." });
+    } catch (e) {
+      setMsg({ tone: "bad", text: e instanceof ApiError ? e.message : "That did not work." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const input = "mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm";
+  return (
+    <div className="space-y-3 rounded-lg border border-ink-100 bg-ink-50/50 p-4">
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">Google Merchant Center</div>
+      <p className="text-sm text-ink-500">Only the Merchant feed uses these. The website keeps its own text. Leave a field empty to use the text of the website.</p>
+      <label className="block text-sm"><span className="text-xs font-semibold text-ink-700">Title (up to 150 characters)</span>
+        <input disabled={!canWrite} maxLength={150} value={m.title ?? ""} onChange={(e) => set("title", e.target.value)} className={input} /></label>
+      <label className="block text-sm"><span className="text-xs font-semibold text-ink-700">Description</span>
+        <textarea disabled={!canWrite} rows={5} maxLength={5000} value={m.description ?? ""} onChange={(e) => set("description", e.target.value)} className={input} /></label>
+      {canWrite && draft && !m.description && <Button variant="ghost" onClick={() => set("description", draft)}>Use a plain draft</Button>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block text-sm"><span className="text-xs font-semibold text-ink-700">Brand</span><input disabled={!canWrite} value={m.brand ?? ""} onChange={(e) => set("brand", e.target.value)} className={input} /></label>
+        <label className="block text-sm"><span className="text-xs font-semibold text-ink-700">Product type</span><input disabled={!canWrite} value={m.product_type ?? ""} onChange={(e) => set("product_type", e.target.value)} className={input} placeholder="Games > Xbox 360" /></label>
+        <label className="block text-sm"><span className="text-xs font-semibold text-ink-700">Google category ID</span><input disabled={!canWrite} value={m.gpc ?? ""} onChange={(e) => set("gpc", e.target.value)} className={input} /></label>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={!canWrite} checked={m.exclude === "1"} onChange={(e) => set("exclude", e.target.checked ? "1" : "")} />Leave this product out of Google Merchant Center</label>
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      {canWrite && <Button disabled={busy} onClick={save}>Save Merchant data</Button>}
+    </div>
+  );
+}
+
 export function ListingsPanel({
   p,
   listings,
@@ -223,6 +278,7 @@ export function ListingsPanel({
                       <a href={l.url} target="_blank" rel="noopener noreferrer" className="break-all text-brand-700 hover:underline">{l.url}</a>
                     </Field>
                   )}
+                  {l.live && <MerchantBox productId={p.id} listing={l.listing} canWrite={canWrite} />}
                   {l.job_error && <Notice tone="bad">{l.job_error}</Notice>}
                   {l.content ? <Body c={l.content} media={p.media} /> : <p className="text-sm text-ink-500">Nothing written for this listing yet.</p>}
                 </div>

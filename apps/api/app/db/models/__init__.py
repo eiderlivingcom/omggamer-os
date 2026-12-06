@@ -38,6 +38,7 @@ from app.db.models.orders import (
 from app.db.models.pricing import CategoryMappingRule, CurrencyRate, PriceHistory, PricingRule, VariantPrice
 from app.db.models.promotions import Bundle, Deal
 from app.db.models.settings import AiPrompt, AppSetting, IntegrationCredential
+from app.db.models.store_audit import StoreAuditFinding
 
 __all__ = [
     "AiJob",
@@ -74,6 +75,7 @@ __all__ = [
     "PublishingQueueItem",
     "RefreshToken",
     "Role",
+    "StoreAuditFinding",
     "Storefront",
     "StorefrontProductMapping",
     "Supplier",

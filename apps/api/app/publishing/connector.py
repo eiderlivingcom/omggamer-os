@@ -70,6 +70,7 @@ class ConnectorClient:
         path: str,
         payload: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        base: str | None = None,
     ) -> dict[str, Any]:
         body = b"" if payload is None else json.dumps(payload, separators=(",", ":"), default=str).encode()
         last = ""
@@ -84,7 +85,9 @@ class ConnectorClient:
             if idempotency_key:
                 headers["X-OMG-Idempotency-Key"] = idempotency_key
             try:
-                r = await self._http.request(method, self.base + path, content=body or None, headers=headers)
+                r = await self._http.request(
+                    method, (base or self.base) + path, content=body or None, headers=headers
+                )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last = f"{type(exc).__name__}: {exc}"
             else:
@@ -111,6 +114,14 @@ class ConnectorClient:
             if attempt + 1 < self.max_attempts:
                 await _sleep(min(20.0, 2.0**attempt) + random.uniform(0, 1))  # noqa: S311 - jitter
         raise ConnectorTemporaryError(f"Store request failed after {self.max_attempts} attempts: {last}")
+
+    async def ops(
+        self, method: str, path: str, payload: dict[str, Any] | None = None, *, query: str = ""
+    ) -> dict[str, Any]:
+        """The store's operations routes (omg-ops.php): search keywords, listing audit, Merchant data."""
+        # The query string is part of the URL only: the signature covers the body, which a GET does not have.
+        wp_json = self.base.removesuffix("/v1").removesuffix("/omggamer-connector")
+        return await self.request(method, "/ops" + path + query, payload, base=wp_json + "/omg/v1")
 
     async def status(self) -> dict[str, Any]:
         return await self.request("GET", "/status")

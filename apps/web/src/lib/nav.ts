@@ -123,6 +123,25 @@ export const NAV: NavItem[] = [
     ],
   },
   {
+    href: "/store-health",
+    label: "Store health",
+    icon: "shield",
+    perm: "catalogue:read",
+    sections: [
+      { label: "Listing audit", phase: 10 },
+      { label: "Audit rules", phase: 10 },
+    ],
+  },
+  {
+    href: "/search-keywords",
+    label: "Search keywords",
+    icon: "send",
+    perm: "catalogue:read",
+    sections: [
+      { label: "Store searches", phase: 10 },
+    ],
+  },
+  {
     href: "/analytics",
     label: "Analytics",
     icon: "chart",

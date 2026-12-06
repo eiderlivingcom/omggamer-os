@@ -49,6 +49,8 @@ celery_app.conf.update(
         "redis-maintenance": {"task": "maintenance.redis", "schedule": 3600.0},
         # Image checks: 300 images every 10 minutes, live games first (Media page).
         "media-check": {"task": "media.check", "schedule": 600.0},
+        # Store health: 100 live listings every 5 minutes, round and round, 24x7 (Store health page).
+        "store-audit": {"task": "audit.tick", "schedule": 300.0},
         "orders-watchdog": {"task": "orders.watchdog", "schedule": 300.0},
         "orders-preorders": {"task": "orders.preorders", "schedule": 600.0},
         "promotions-tick": {"task": "promotions.tick", "schedule": 300.0},

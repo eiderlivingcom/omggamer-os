@@ -24,6 +24,7 @@ final class OMG_SEO
         'pa_developers' => 'Developer',
         'pa_publishers' => 'Publisher',
         'pa_languages' => 'Language',
+        'product_brand' => 'Brand',
     ];
     private const FIELDS = [
         'omg_seo_title' => 'SEO title',
@@ -838,7 +839,7 @@ final class OMG_SEO
 
     public static function term_fields(): void
     {
-        $taxes = array_merge(['product_cat'], function_exists('wc_get_attribute_taxonomy_names') ? wc_get_attribute_taxonomy_names() : []);
+        $taxes = array_merge(['product_cat', 'product_brand'], function_exists('wc_get_attribute_taxonomy_names') ? wc_get_attribute_taxonomy_names() : []);
         foreach ($taxes as $tax) {
             add_action("{$tax}_edit_form_fields", [__CLASS__, 'term_form'], 30);
             add_action("edited_{$tax}", [__CLASS__, 'term_save'], 10);

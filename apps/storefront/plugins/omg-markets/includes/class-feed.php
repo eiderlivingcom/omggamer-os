@@ -241,11 +241,18 @@ final class OMG_Markets_Feed
                     break;
                 }
             }
+            // Merchant Center only data (set in the OS, stored by omg-ops.php) wins over the website's text.
+            $gmc = class_exists('OMG_Ops') ? OMG_Ops::merchant_of($id) : [];
+            if (!empty($gmc['exclude'])) {
+                $skip('excluded from Merchant Center');
+                continue;
+            }
             $base = [
-                'brand' => self::brand($parent),
-                'description' => self::description($parent),
-                'product_type' => $cat_path,
-                'gpc' => $gpc,
+                'gmc' => $gmc,
+                'brand' => $gmc['brand'] ?? self::brand($parent),
+                'description' => $gmc['description'] ?? self::description($parent),
+                'product_type' => $gmc['product_type'] ?? $cat_path,
+                'gpc' => $gmc['gpc'] ?? $gpc,
                 'gallery' => array_slice(array_filter(array_map(static fn ($i) => wp_get_attachment_image_url($i, 'full'), $parent->get_gallery_image_ids())), 0, 10),
                 'parent_regions' => wc_get_product_terms($id, 'pa_region', ['fields' => 'slugs']),
             ];
@@ -388,6 +395,17 @@ final class OMG_Markets_Feed
         return function_exists('mb_substr') ? mb_substr($t, 0, 150) : substr($t, 0, 150);
     }
 
+    /** A title typed for Merchant Center (on the variant, else on the game) replaces the generated one. */
+    private static function merchant_title(WC_Product $p, ?WC_Product $parent, array $gmc): string
+    {
+        $own = class_exists('OMG_Ops') && $parent ? (string) ($p->get_meta('_omg_gmc_title') ?: '') : '';
+        $t = $own ?: ($gmc['title'] ?? '');
+        if ($t !== '') {
+            return function_exists('mb_substr') ? mb_substr($t, 0, 150) : substr($t, 0, 150);
+        }
+        return self::title($p, $parent);
+    }
+
     private static function item(WC_Product $p, ?WC_Product $parent, array $base, array $regions, string $cc, string $cur, callable $skip): ?array
     {
         $ok = self::region_ok($regions, $cc);
@@ -415,7 +433,7 @@ final class OMG_Markets_Feed
         $id = $p->get_sku() ?: (string) $p->get_id();
         $item = [
             'g:id' => substr($id, 0, 50),
-            'g:title' => self::title($p, $parent),
+            'g:title' => self::merchant_title($p, $parent, $base['gmc'] ?? []),
             'g:description' => $base['description'],
             'g:link' => add_query_arg('market', strtolower($cc), $p->get_permalink()),
             'g:image_link' => $img,
