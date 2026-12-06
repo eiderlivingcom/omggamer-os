@@ -54,6 +54,9 @@ async def test_only_live_products_and_push_to_store(
     assert store.home_content["sections"] == {
         "flash": [100],
         "best": [],
+        "software": [],
+        "gift_cards": [],
+        "game_currency": [],
         "accounts": [],
         "hardware": [],
         "accessories": [],

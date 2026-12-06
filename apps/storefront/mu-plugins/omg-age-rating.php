@@ -323,7 +323,7 @@ final class OMG_Age_Rating
         $file = "omg-pegi/$rating.png";
         $upload = wp_upload_dir(null, false);
         if (file_exists($upload['basedir'] . '/' . $file)) {
-            $badge = '<img class="omg-age-art" src="' . esc_url($upload['baseurl'] . '/' . $file) . '" alt="" width="56" height="68">';
+            $badge = '<img class="omg-age-art" src="' . esc_url($upload['baseurl'] . '/' . $file) . '" alt="" width="38" height="46">';
         } else {
             $badge = '<span class="omg-age-badge" aria-hidden="true"><span class="omg-age-num" style="background:' . self::RATINGS[$rating] . '">' . $rating . '</span><span class="omg-age-site">www.pegi.info</span></span>';
         }
@@ -334,14 +334,14 @@ final class OMG_Age_Rating
     public static function css(): string
     {
         return '<style id="omg-age-rating">'
-            . '.omg-age{display:flex;align-items:center;gap:18px;padding:14px 18px;margin:24px 0 0;border:1px solid #2e2548;border-radius:12px;background:#18181d;width:100%;box-sizing:border-box}'
-            . '.omg-age-badge{flex:0 0 56px;display:flex;flex-direction:column;background:#0b0b0b;border:2px solid #0b0b0b;outline:1px solid #3a3a40}'
-            . '.omg-age-num{display:flex;align-items:center;justify-content:center;height:54px;color:#fff;font:800 36px/1 "Arial Narrow",Arial,Helvetica,sans-serif;letter-spacing:-2px;padding-right:2px}'
-            . '.omg-age-site{display:block;text-align:center;color:#fff;font:700 7px/13px Arial,Helvetica,sans-serif}'
-            . '.omg-age-art{flex:0 0 56px;width:56px;height:auto}'
-            . '.omg-age-text{display:flex;flex-direction:column;gap:3px;min-width:0}'
-            . '.omg-age-text strong{color:#fff;font:600 18px/1.3 Poppins,sans-serif}'
-            . '.omg-age-text span{color:#a9a7b3;font:400 15px/1.45 Poppins,sans-serif}'
+            . '.omg-age{display:flex;align-items:center;gap:12px;padding:10px 14px;margin:24px 0 0;border:1px solid #2e2548;border-radius:12px;background:#18181d;width:100%;box-sizing:border-box}'
+            . '.omg-age-badge{flex:0 0 38px;display:flex;flex-direction:column;background:#0b0b0b;border:2px solid #0b0b0b;outline:1px solid #3a3a40}'
+            . '.omg-age-num{display:flex;align-items:center;justify-content:center;height:36px;color:#fff;font:800 24px/1 "Arial Narrow",Arial,Helvetica,sans-serif;letter-spacing:-2px;padding-right:2px}'
+            . '.omg-age-site{display:block;text-align:center;color:#fff;font:700 5px/9px Arial,Helvetica,sans-serif}'
+            . '.omg-age-art{flex:0 0 38px;width:38px;height:auto}'
+            . '.omg-age-text{display:flex;flex-direction:column;gap:1px;min-width:0}'
+            . '.omg-age-text strong{color:#fff;font:600 14px/1.3 Poppins,sans-serif}'
+            . '.omg-age-text span{color:#a9a7b3;font:400 12.5px/1.4 Poppins,sans-serif}'
             . '</style>';
     }
 

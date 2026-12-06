@@ -42,6 +42,7 @@ from app.db.models.pricing import VariantPrice
 from app.media import staging as media_staging
 from app.pricing.engine import PricingEngine, preorder_price, preorder_sale_price
 from app.publishing import titles
+from app.publishing.amounts import listing_amounts
 from app.publishing.connector import ConnectorClient, ConnectorError
 from app.sync.service import mark_pushed
 
@@ -457,6 +458,7 @@ async def build_payload(
             group.platform,
             group.type,
             product.product_type,
+            await listing_amounts(db, product.id, group_ids),
         )
     if not listing:
         listing_sku = product.sku

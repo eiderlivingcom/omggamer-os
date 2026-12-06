@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ListingContent, Product, ProductVariant
 from app.publishing import titles
+from app.publishing.amounts import listing_amounts
 from app.publishing.runner import Group, listing_groups, variant_group_key
 
 
@@ -21,6 +22,7 @@ async def listing_specs(db: AsyncSession, product: Product) -> list[tuple[str, G
     for key, group in groups:
         if group is None:
             continue
+        ids = {v.id for v in variants if variant_group_key(v) == group.key()}
         title = titles.listing_title(
             product.canonical_title,
             group.edition_label if group.edition else "",
@@ -28,8 +30,8 @@ async def listing_specs(db: AsyncSession, product: Product) -> list[tuple[str, G
             group.platform,
             group.type,
             product.product_type,
+            await listing_amounts(db, product.id, ids),
         )
-        ids = {v.id for v in variants if variant_group_key(v) == group.key()}
         out.append((key, group, title, ids))
     return out
 

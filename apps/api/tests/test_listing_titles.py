@@ -57,3 +57,21 @@ def test_no_top_up_in_any_title() -> None:
     assert titles.no_top_up("Fortnite V-Bucks Top Up (Europe) (PC)") == "Fortnite V-Bucks (Europe) (PC)"
     assert titles.no_top_up("Valorant Points | TopUp") == "Valorant Points"
     assert titles.no_top_up("Stop Upton Abbey") == "Stop Upton Abbey"
+
+
+def test_gift_card_amount_comes_from_the_supplier_titles() -> None:
+    from app.catalogue.normalize import denominations
+
+    assert denominations(["PlayStation Network Card £15 (UK)", "Steam 20 EUR"]) == ["£15", "20 EUR"]
+    assert denominations(["Steam Gift Card 20 eur"]) == ["20 EUR"]
+    t = titles.listing_title
+    assert t(
+        "PlayStation Network Card", "", "United Kingdom", "PlayStation 3", "gift_card", "gift_card", ["£15"]
+    ) == ("PlayStation Network Card £15 (United Kingdom) - Gift Card")
+    # Already in the name, or several values: left alone.
+    assert t("Steam Gift Card $20", "", "Global", "Steam", "gift_card", "gift_card", ["$20"]) == (
+        "Steam Gift Card $20 (Global)"
+    )
+    assert t("PlayStation Network Card", "", "Global", "PS4", "gift_card", "gift_card", ["£15", "£25"]) == (
+        "PlayStation Network Card (Global) - Gift Card"
+    )

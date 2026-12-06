@@ -123,3 +123,23 @@ GAME_CURRENCY_AMOUNT = re.compile(
 def is_game_currency(title: str) -> bool:
     t = title or ""
     return bool(GAME_CURRENCY_NAMED.search(t) or GAME_CURRENCY_AMOUNT.search(t))
+
+
+# A gift card's face value as the supplier writes it: "$20", "£15", "20 EUR", "1,000 TRY".
+_AMOUNT = re.compile(
+    r"(?<![\w.])(?:[£$€]\s?\d[\d,]*(?:\.\d+)?"
+    r"|\d[\d,]*(?:\.\d+)?\s?(?:EUR|USD|GBP|CAD|AUD|NZD|TRY|PLN|BRL|INR|JPY|CHF|SEK|NOK|DKK|AED|SAR|MXN|ARS|CLP|ZAR)\b)",
+    re.IGNORECASE,
+)
+
+
+def denominations(titles: list[str]) -> list[str]:
+    """The face values named in supplier titles, in order, without repeats ("£15", "20 EUR")."""
+    out: list[str] = []
+    for t in titles:
+        for m in _AMOUNT.finditer(t or ""):
+            v = _SPACES.sub(" ", m.group(0)).strip()
+            v = v.upper() if v[0].isdigit() else v
+            if v not in out:
+                out.append(v)
+    return out

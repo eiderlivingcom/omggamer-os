@@ -123,6 +123,13 @@ export default function AiStudioPage() {
     });
   }
 
+  async function holdJob(j: Job, hold: boolean) {
+    await act(async () => {
+      await api(`/ai/jobs/${j.id}/${hold ? "pause" : "resume"}`, { method: "POST" });
+      return `${j.product_title ?? "The product"} was ${hold ? "paused" : "resumed"}.`;
+    });
+  }
+
   async function bulk(action: "remove" | "run" | "queue") {
     const words = { remove: "Remove", run: "Run now", queue: "Queue again" }[action];
     if (action === "remove" && !window.confirm(`Remove ${picked.length} products from the AI queue?`)) return;
@@ -308,6 +315,16 @@ export default function AiStudioPage() {
                       <td className="px-3 py-2 text-right font-mono text-xs">{Number(j.estimated_cost) ? usd(j.estimated_cost) : "—"}</td>
                       <td className="px-3 py-2 text-xs text-ink-500">{fmtDate(j.completed_at ?? j.created_at)}</td>
                       <td className="px-5 py-2 text-right">
+                        {can("content:write") && ["queued", "paused"].includes(j.status) && (
+                          <button
+                            type="button"
+                            onClick={() => holdJob(j, j.status === "queued")}
+                            className="mr-3 text-xs font-medium text-brand-700 hover:underline"
+                            aria-label={`${j.status === "queued" ? "Pause" : "Resume"} ${j.product_title ?? "this product"}`}
+                          >
+                            {j.status === "queued" ? "Pause" : "Resume"}
+                          </button>
+                        )}
                         {can("content:write") && ["queued", "paused", "failed"].includes(j.status) && (
                           <button
                             type="button"

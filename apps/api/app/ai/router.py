@@ -514,7 +514,11 @@ async def resume(request: Request, db: DB, actor: User = require("content:write"
     await ai_settings.save_settings(
         db, {"paused": False, "cooldown_until": None, "cooldown_reason": None}, actor.id
     )
-    await db.execute(update(AiJob).where(AiJob.status == "paused").values(status="queued"))
+    await db.execute(
+        update(AiJob)
+        .where(AiJob.status == "paused", AiJob.error_message.is_distinct_from(HELD))  # held games stay held
+        .values(status="queued")
+    )
     await record(db, "ai.resumed", actor=actor, summary="Resumed AI generation", request=request)
     await db.commit()
     return {"paused": False, "requeued": await _restart_queue(db)}
@@ -556,6 +560,65 @@ async def jobs(
         j = JobOut.model_validate(job)
         j.product_title = title
         out.append(j)
+    return out
+
+
+HELD = "Paused for this game"
+
+
+async def _job_out(db: DB, job: AiJob) -> JobOut:
+    out = JobOut.model_validate(job)
+    out.product_title = await db.scalar(select(Product.canonical_title).where(Product.id == job.product_id))
+    return out
+
+
+@router.post("/jobs/{job_id}/pause", response_model=JobOut)
+async def pause_job(
+    job_id: uuid.UUID, request: Request, db: DB, actor: User = require("content:write")
+) -> JobOut:
+    """Hold one game's AI writing. The rest of the queue keeps going; Resume puts it back."""
+    job = await db.get(AiJob, job_id)
+    if job is None:
+        raise AppError(404, "not_found", "That AI job does not exist.")
+    if job.status != "queued":
+        raise AppError(409, "not_pausable", f"A {job.status} job cannot be paused.")
+    job.status = "paused"
+    job.error_message = HELD
+    out = await _job_out(db, job)
+    await record(
+        db,
+        "ai.job_paused",
+        actor=actor,
+        summary=f"Paused AI writing for {out.product_title or 'a product'}",
+        data={"job_id": str(job.id)},
+        request=request,
+    )
+    await db.commit()
+    return out
+
+
+@router.post("/jobs/{job_id}/resume", response_model=JobOut)
+async def resume_job(
+    job_id: uuid.UUID, request: Request, db: DB, actor: User = require("content:write")
+) -> JobOut:
+    job = await db.get(AiJob, job_id)
+    if job is None:
+        raise AppError(404, "not_found", "That AI job does not exist.")
+    if job.status != "paused":
+        raise AppError(409, "not_paused", "Only a paused job can be resumed.")
+    job.status = "queued"
+    job.error_message = None
+    out = await _job_out(db, job)
+    await record(
+        db,
+        "ai.job_resumed",
+        actor=actor,
+        summary=f"Resumed AI writing for {out.product_title or 'a product'}",
+        data={"job_id": str(job.id)},
+        request=request,
+    )
+    await db.commit()
+    ai_queue.enqueue([job.id])
     return out
 
 

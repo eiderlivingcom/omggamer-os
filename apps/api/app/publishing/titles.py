@@ -125,11 +125,27 @@ def type_label(delivery: str, product_type: str) -> str:
     return "Digital Key"
 
 
+def with_amount(name: str, amounts: list[str]) -> str:
+    """A gift card or currency name that lacks its face value gets it from the supplier titles: only when
+    they name exactly one value (several would be a guess)."""
+    if len(amounts) != 1 or re.search(r"\d", name):
+        return name
+    return f"{name} {amounts[0]}"
+
+
 def listing_title(
-    title: str, edition: str, region: str, platform: str, delivery: str, product_type: str
+    title: str,
+    edition: str,
+    region: str,
+    platform: str,
+    delivery: str,
+    product_type: str,
+    amounts: list[str] | None = None,
 ) -> str:
-    """edition: "" for Standard (never written)."""
+    """edition: "" for Standard (never written). amounts: face values found in the supplier titles."""
     name = game_name(title)
+    if amounts and (product_type in ("gift_card", "game_currency") or delivery == "gift_card"):
+        name = with_amount(name, amounts)
     if edition and edition.lower() not in name.lower():
         name = f"{name} {edition}"
     if region and region.lower() != "any":
