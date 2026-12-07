@@ -495,7 +495,10 @@ async def build_payload(
         "name": name,
         # The permalink is the SEO focus keyword (the title when there is none). The store only uses it when
         # it creates the product, so products already on the store keep their URL.
-        "slug": store_slug(keyword, name, group, listing),
+        # Gift cards and currency: the address carries the amount, as the title does.
+        "slug": slugify(name)[:190]
+        if product.product_type in ("gift_card", "game_currency")
+        else store_slug(keyword, name, group, listing),
         # A per-platform listing only has its platform's options: the store drops any others it still has.
         # Options the OS no longer sends (re-sorted, another platform's listing, held back) leave the store.
         "prune_variations": True,
