@@ -364,3 +364,60 @@ def test_amounts_are_read_the_way_suppliers_write_them() -> None:
         "Minecraft Minecoins Pack", "", "Austria", "Other", "key", "game_currency", ["1720 Coins"]
     )
     assert title == "Minecraft Minecoins Pack 1720 Coins (Austria)"
+
+
+def test_games_with_a_number_or_bundled_currency_are_not_currency() -> None:
+    from app.catalogue.normalize import is_game_currency
+
+    for game in (
+        "Red Dead Redemption 2 Gold PC Steam CD Key",
+        "Grand Theft Auto V Premium & Great White Shark Card Bundle",
+        "Fallout 76 US XBOX One CD Key",
+    ):
+        assert not is_game_currency(game), game
+    for pack in (
+        "Red Dead Redemption 2 Online - 25 Gold Bars XBOX One CD Key",
+        "Grand Theft Auto Online - $600,000 Bull Shark Cash Card PC Activation Code",
+        "Fallout 76 - 500 Atoms US XBOX One CD Key",
+        "PUBG Mobile 600 + 60 UC",
+    ):
+        assert is_game_currency(pack), pack
+
+
+async def test_a_game_marked_as_currency_gets_its_type_back_and_loses_its_currency_records() -> None:
+    from app.catalogue import repair
+
+    async with get_sessionmaker()() as db:
+        k = await _kinguin(db)
+        game = Product(
+            canonical_title="Fallout 76",
+            slug="fallout-76-x",
+            match_key="fallout 76 x",
+            product_type="game_currency",
+        )
+        db.add(game)
+        await db.flush()
+        v = ProductVariant(
+            product_id=game.id, sku="OMG-FO-1", platform="Xbox One", region="Global", variant_key="y"
+        )
+        db.add(v)
+        await db.flush()
+        for ext, title in (("f1", "Fallout 76 XBOX One CD Key"), ("f2", "Fallout 76 - 500 Atoms XBOX One")):
+            db.add(
+                SupplierProduct(
+                    supplier_id=k.id,
+                    external_product_id=ext,
+                    original_title=title,
+                    product_id=game.id,
+                    variant_id=v.id,
+                )
+            )
+        await db.flush()
+        res = await repair.repair(db, game)
+        assert res is not None and res["becomes"] == "game" and res["moves"] == 1
+        assert game.product_type == "game"
+        atoms = (
+            await db.execute(select(SupplierProduct).where(SupplierProduct.external_product_id == "f2"))
+        ).scalar_one()
+        assert atoms.product_id != game.id and atoms.variant_id != v.id
+        assert await repair.repair(db, game) is None

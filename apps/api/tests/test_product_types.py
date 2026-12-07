@@ -16,7 +16,7 @@ from app.suppliers.kinguin.normalizer import product_type_for as kin_type
         (
             "Grand Theft Auto V + Great White Shark Cash Card RU/CIS PC Rockstar Key",
             ["base", "prepaid"],
-            "game_currency",
+            "game",
         ),
         ("PUBG Mobile - 6000 + 2100 UC EG CD Key", [], "game_currency"),
         ("EA SPORTS FC 26 - 1050 FC Points US XBOX One CD Key", [], "game_currency"),

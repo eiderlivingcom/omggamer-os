@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.catalogue import listing_facts
-from app.catalogue.normalize import edition_of, is_game_currency
+from app.catalogue.normalize import edition_of, is_game_currency, is_game_with_currency
 from app.catalogue.schemas import NormalizedMedia, NormalizedOffer, NormalizedProduct
 from app.suppliers.base import NormalizationError
 
@@ -99,6 +99,8 @@ def product_type_for(name: str, tags: list[str]) -> str:
         return "dlc"
     if "software" in t:
         return "software"
+    if is_game_with_currency(name) and not _ACCOUNT.search(name):
+        return "game"
     if is_game_currency(name) and not _ACCOUNT.search(name):
         return "game_currency"
     if "prepaid" in t or _GIFT.search(name):

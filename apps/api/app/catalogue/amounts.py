@@ -87,6 +87,39 @@ async def plan(db: AsyncSession, product: Product) -> dict[str, Any]:
     }
 
 
+async def move_records(db: AsyncSession, new: Product, sps: list[SupplierProduct]) -> None:
+    """Move supplier records and their offers to `new`, with copies of the variants they were on."""
+    moved: dict[uuid.UUID, ProductVariant] = {}
+    for sp in sps:
+        if sp.variant_id is None:
+            sp.product_id = new.id
+            continue
+        if sp.variant_id not in moved:
+            old = await db.get(ProductVariant, sp.variant_id)
+            assert old is not None
+            v = ProductVariant(
+                product_id=new.id,
+                sku=await sku.new_variant_sku(db, new, old.platform, old.region, old.edition),
+                platform=old.platform,
+                edition=old.edition,
+                region=old.region,
+                activation_type=old.activation_type,
+                language=old.language,
+                variant_attributes=dict(old.variant_attributes or {}),
+                variant_key=old.variant_key,
+            )
+            db.add(v)
+            await db.flush()
+            moved[sp.variant_id] = v
+        nv = moved[sp.variant_id]
+        await db.execute(
+            update(SupplierOffer).where(SupplierOffer.supplier_product_id == sp.id).values(variant_id=nv.id)
+        )
+        sp.product_id, sp.variant_id = new.id, nv.id
+    await db.flush()
+    await sku.refresh_product(db, new)
+
+
 async def split(db: AsyncSession, product: Product) -> dict[str, Any]:
     if product.product_type not in SPLIT_TYPES:
         raise AppError(422, "not_gift_card", "Only gift cards and game currency are split by amount.")
@@ -151,37 +184,7 @@ async def split(db: AsyncSession, product: Product) -> dict[str, Any]:
         db.add(new)
         await sku.assign_product(db, new)
         await db.flush()
-        moved: dict[uuid.UUID, ProductVariant] = {}
-        for sp in sps:
-            if sp.variant_id is None:
-                sp.product_id = new.id
-                continue
-            if sp.variant_id not in moved:
-                old = await db.get(ProductVariant, sp.variant_id)
-                assert old is not None
-                v = ProductVariant(
-                    product_id=new.id,
-                    sku=await sku.new_variant_sku(db, new, old.platform, old.region, old.edition),
-                    platform=old.platform,
-                    edition=old.edition,
-                    region=old.region,
-                    activation_type=old.activation_type,
-                    language=old.language,
-                    variant_attributes=dict(old.variant_attributes or {}),
-                    variant_key=old.variant_key,
-                )
-                db.add(v)
-                await db.flush()
-                moved[sp.variant_id] = v
-            nv = moved[sp.variant_id]
-            await db.execute(
-                update(SupplierOffer)
-                .where(SupplierOffer.supplier_product_id == sp.id)
-                .values(variant_id=nv.id)
-            )
-            sp.product_id, sp.variant_id = new.id, nv.id
-        await db.flush()
-        await sku.refresh_product(db, new)
+        await move_records(db, new, sps)
         for cm in cats:
             db.add(
                 ProductCategoryMapping(

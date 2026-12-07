@@ -4,10 +4,11 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from app.ai import queue as ai_queue
-from app.catalogue import amounts
+from app.catalogue import amounts, repair
 from app.catalogue.bulk import BulkService
 from app.catalogue.repositories import StorefrontRepository, SupplierRepository
 from app.catalogue.schemas import (
@@ -277,6 +278,49 @@ async def merge_product(
     await db.commit()
     await db.refresh(target)
     return await _detail(db, target)
+
+
+class RepairIn(BaseModel):
+    product_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+
+
+@router.get("/catalogue/repair-currency", response_model=list[dict[str, Any]])
+async def repair_currency_plan(db: DB, _: User = require("catalogue:read")) -> list[dict[str, Any]]:
+    """Published games wrongly marked as game currency: what would change."""
+    rows = (
+        await db.execute(
+            select(Product).where(
+                Product.product_type == "game_currency", Product.product_status == "published"
+            )
+        )
+    ).scalars()
+    return [found for p in rows if (found := await repair.plan(db, p))]
+
+
+@router.post("/catalogue/repair-currency", response_model=list[dict[str, Any]])
+async def repair_currency(
+    body: RepairIn,
+    request: Request,
+    db: DB,
+    actor: CurrentUser,
+    _: User = require("catalogue:write"),
+) -> list[dict[str, Any]]:
+    done = []
+    for pid in body.product_ids:
+        result = await repair.repair(db, await _product(db, pid))
+        if result:
+            done.append(result)
+            await record(
+                db,
+                "product.currency_repaired",
+                actor=actor,
+                entity_type="product",
+                entity_id=str(pid),
+                summary=f"{result['title']}: now {result['becomes']}, {result['moves']} records moved",
+                request=request,
+            )
+    await db.commit()
+    return done
 
 
 @router.get("/catalogue/products/{product_id}/split-by-amount", response_model=dict[str, Any])

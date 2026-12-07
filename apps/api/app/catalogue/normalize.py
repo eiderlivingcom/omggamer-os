@@ -120,9 +120,30 @@ GAME_CURRENCY_AMOUNT = re.compile(
 )
 
 
+# A game sold together with currency ("GTA V & Great White Shark Card", "... + 500 Atoms") is the game.
+# "600 + 60 UC" is a pack with a bonus: a number before the plus does not count.
+_WITH_CURRENCY = re.compile(
+    r"(?<!\d)(?<!\d\s)(?:&|\+)\s*(?:[\w'$.,]+\s+){0,4}?"
+    r"(?:shark\s+(?:cash\s+)?card|gold bars|atoms|coins|points)\b",
+    re.IGNORECASE,
+)
+
+
+def is_game_with_currency(title: str) -> bool:
+    return bool(_WITH_CURRENCY.search(title or ""))
+
+
 def is_game_currency(title: str) -> bool:
     t = title or ""
-    return bool(GAME_CURRENCY_NAMED.search(t) or GAME_CURRENCY_AMOUNT.search(t))
+    if _WITH_CURRENCY.search(t):
+        return False
+    if GAME_CURRENCY_NAMED.search(t):
+        return True
+    # Under 10 the number belongs to the game's name ("Red Dead Redemption 2 Gold"), not to an amount.
+    return any(
+        int(re.sub(r"\D", "", re.match(r"\d[\d,.]*", m.group(0)).group(0))) >= 10  # type: ignore[union-attr]
+        for m in GAME_CURRENCY_AMOUNT.finditer(t)
+    )
 
 
 # A gift card's face value as the supplier writes it: "$20", "£15", "20 EUR", "CAD 5", "1,000 TRY".
