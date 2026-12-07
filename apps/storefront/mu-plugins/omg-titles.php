@@ -4,7 +4,7 @@
  * Description: One title structure for product pages and the Google Merchant feed, as the big key stores use:
  *              "Buy {Game} ({Region}) ({Devices}) - {Platform} - Digital Key", e.g.
  *              "Buy Hollow Knight: Silksong (Global) (PC) - Steam - Digital Key". No prices in titles.
- * Version: 1.2.0
+ * Version: 1.3.0
  */
 
 if (!defined('ABSPATH')) {
@@ -104,6 +104,13 @@ function omg_listing_title(string $name, array $platforms, array $regions, strin
     // What it is is said at the end ("- Digital Key", "- Top-up"): not in the name too.
     $name = trim((string) preg_replace('/\s*[-\x{2013}\x{2014}]\s*(digital key|cd key|key|top-?up|gift card)$/iu', '', $name));
     $name = trim((string) preg_replace('/\s+[\x{2013}\x{2014}]\s+/u', ' ', $name));
+    // "... PC Steam CD Key" or "... (PS5) Digital Key (AU)" inside the name: the ending already says it is a key.
+    // Mystery / random keys are left alone, since there the words say what is being sold.
+    if (in_array($type, ['game', 'dlc', 'software'], true) && !preg_match('/\b(mystery|random)\b/i', $name)) {
+        $on = 'PC|Steam|Rockstar|Epic Games|EA App|Origin|Ubisoft Connect|Uplay|GOG|Battle\.net|PS4\/PS5|PS4|PS5|Xbox One|Xbox Series X\|S|Nintendo Switch';
+        $short = trim((string) preg_replace('/(?:\s+(?:' . $on . '))*\s+(?:Digital Download )?(?:CD[ -]?Key|Digital Key|Digital Code)\b/i', '', $name));
+        $name = $short !== '' ? $short : $name;
+    }
     foreach (array_merge($platforms, $regions) as $part) {
         $name = trim((string) preg_replace('/\s*\(' . preg_quote($part, '/') . '\)\s*$/i', '', $name));
     }
