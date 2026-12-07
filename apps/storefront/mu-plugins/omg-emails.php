@@ -266,7 +266,7 @@ final class OMG_Emails
                     $headers[] = 'Content-Type: text/html; charset=UTF-8';
                     $headers[] = 'Reply-To: OMGGamer Support <' . self::SUPPORT . '>';
                     $params[1] = $r[0];
-                    $params[2] = $r[1];
+                    $params[2] = self::order_markup($r[1], $email);
                     $params[3] = implode("\r\n", $headers) . "\r\n";
                 }
             }
@@ -275,6 +275,51 @@ final class OMG_Emails
             self::$from = '';
         }
         return $params;
+    }
+
+    /**
+     * schema.org Order markup: Gmail shows an order card (number, items, View order button) above the message
+     * once the sender is registered with Google's email markup programme. Other clients ignore it.
+     */
+    private static function order_markup(string $html, $email): string
+    {
+        $order = $email->object ?? null;
+        if (!$order instanceof WC_Order || !in_array((string) $email->id, ['customer_processing_order', 'customer_completed_order', 'customer_on_hold_order'], true)) {
+            return $html;
+        }
+        $view = $order->get_view_order_url();
+        $offers = [];
+        foreach ($order->get_items() as $item) {
+            $product = $item->get_product();
+            $offers[] = [
+                '@type' => 'Offer',
+                'itemOffered' => array_filter([
+                    '@type' => 'Product',
+                    'name' => $item->get_name(),
+                    'sku' => $product ? $product->get_sku() : '',
+                    'url' => $product ? get_permalink($product->get_id()) : '',
+                    'image' => $product ? wp_get_attachment_image_url($product->get_image_id(), 'medium') : '',
+                ]),
+                'price' => (string) wc_format_decimal($item->get_total(), 2),
+                'priceCurrency' => $order->get_currency(),
+                'eligibleQuantity' => ['@type' => 'QuantitativeValue', 'value' => (int) $item->get_quantity()],
+            ];
+        }
+        $data = [
+            '@context' => 'http://schema.org',
+            '@type' => 'Order',
+            'merchant' => ['@type' => 'Organization', 'name' => 'OMGGamer'],
+            'orderNumber' => (string) $order->get_order_number(),
+            'orderDate' => $order->get_date_created() ? $order->get_date_created()->format('c') : '',
+            'orderStatus' => $email->id === 'customer_completed_order' ? 'http://schema.org/OrderDelivered' : 'http://schema.org/OrderProcessing',
+            'priceCurrency' => $order->get_currency(),
+            'price' => (string) wc_format_decimal($order->get_total(), 2),
+            'acceptedOffer' => $offers,
+            'url' => $view,
+            'potentialAction' => ['@type' => 'ViewAction', 'url' => $view, 'target' => $view],
+        ];
+        $json = '<script type="application/ld+json">' . wp_json_encode(array_filter($data), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . '</script>';
+        return stripos($html, '</head>') !== false ? preg_replace('#</head>#i', $json . '</head>', $html, 1) : $html . $json;
     }
 
     private static function for_woo(WC_Email $email): ?array
