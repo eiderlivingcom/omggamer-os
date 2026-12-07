@@ -125,10 +125,20 @@ def is_game_currency(title: str) -> bool:
     return bool(GAME_CURRENCY_NAMED.search(t) or GAME_CURRENCY_AMOUNT.search(t))
 
 
-# A gift card's face value as the supplier writes it: "$20", "£15", "20 EUR", "1,000 TRY".
+# A gift card's face value as the supplier writes it: "$20", "£15", "20 EUR", "CAD 5", "1,000 TRY".
+_CODES = "EUR|USD|GBP|CAD|AUD|NZD|TRY|PLN|BRL|INR|JPY|CHF|SEK|NOK|DKK|AED|SAR|MXN|ARS|CLP|ZAR"
 _AMOUNT = re.compile(
     r"(?<![\w.])(?:[£$€]\s?\d[\d,]*(?:\.\d+)?"
-    r"|\d[\d,]*(?:\.\d+)?\s?(?:EUR|USD|GBP|CAD|AUD|NZD|TRY|PLN|BRL|INR|JPY|CHF|SEK|NOK|DKK|AED|SAR|MXN|ARS|CLP|ZAR)\b)",
+    rf"|(?:{_CODES})\s?\d[\d,]*(?:\.\d+)?(?![\w])"
+    rf"|\d[\d,]*(?:\.\d+)?\s?(?:{_CODES})\b)",
+    re.IGNORECASE,
+)
+# A currency pack's size: "1720 Coins", "1,000 V-Bucks", "5025 Valorant Points".
+_PACK = re.compile(
+    r"(?<![\w.])(\d[\d,]*)\s*"
+    r"(?:(?:fc|fifa|apex|valorant|riot|cod|nba|call of duty|ultimate team)\s+)?"
+    r"(v-?bucks|robux|minecoins|gold bars|points|coins|diamonds|gems|crystals|credits|uc|vp|rp|cp|vc"
+    r"|tokens|crowns|platinum|shards|bucks|gold|silver|atoms)\b",
     re.IGNORECASE,
 )
 
@@ -139,7 +149,42 @@ def denominations(titles: list[str]) -> list[str]:
     for t in titles:
         for m in _AMOUNT.finditer(t or ""):
             v = _SPACES.sub(" ", m.group(0)).strip()
-            v = v.upper() if v[0].isdigit() else v
+            v = v.upper() if v[0].isalnum() else v
             if v not in out:
                 out.append(v)
     return out
+
+
+def pack_sizes(titles: list[str]) -> list[str]:
+    """Currency amounts named in supplier titles ("1720 Coins"). Numbers under 10 are sequel numbers in
+    game names ("Sudden Strike 2 Gold"), never a pack."""
+    out: list[str] = []
+    for t in titles:
+        for m in _PACK.finditer(t or ""):
+            number = int(m.group(1).replace(",", ""))
+            if number < 10:
+                continue
+            unit = m.group(2).lower()
+            unit = (
+                "V-Bucks"
+                if unit in ("vbucks", "v-bucks")
+                else unit.upper()
+                if unit in ("uc", "vp", "rp", "cp", "vc")
+                else unit.title()
+            )
+            v = f"{number} {unit}"
+            if v not in out:
+                out.append(v)
+    return out
+
+
+def face_values(titles: list[str], product_type: str) -> list[str]:
+    return pack_sizes(titles) if product_type == "game_currency" else denominations(titles)
+
+
+def shared_value(titles: list[str], product_type: str) -> list[str]:
+    """The one value every title names, as a list of one; empty when any title names none or another."""
+    found = [face_values([t], product_type) for t in titles]
+    if not found or any(len(f) != 1 or f != found[0] for f in found):
+        return []
+    return found[0]

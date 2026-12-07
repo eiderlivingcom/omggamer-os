@@ -1,4 +1,4 @@
-"""The face value of a gift card listing, read from the titles its suppliers use."""
+"""The amount a gift card or currency listing delivers, read from the titles its suppliers use."""
 
 import uuid
 from collections.abc import Iterable
@@ -6,14 +6,14 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalogue.normalize import denominations
-from app.db.models import SupplierProduct
+from app.catalogue.normalize import shared_value
+from app.db.models import Product, SupplierProduct
 
 
 async def listing_amounts(
     db: AsyncSession, product_id: uuid.UUID, variant_ids: Iterable[uuid.UUID]
 ) -> list[str]:
-    """Face values ("$20", "20 EUR") named by the supplier records of these variants."""
+    """The amount ("CAD 5", "1720 Coins") all supplier records of these variants agree on, if they do."""
     ids = list(variant_ids)
     if not ids:
         return []
@@ -24,4 +24,5 @@ async def listing_amounts(
             .order_by(SupplierProduct.created_at)
         )
     ).scalars()
-    return denominations(list(titles))
+    product = await db.get(Product, product_id)
+    return shared_value(list(titles), product.product_type if product else "")

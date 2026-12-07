@@ -148,7 +148,11 @@ class CatalogueService:
                 return await self.products.resolve_master(existing), False
         title = (item.base_title or base_title(item.original_title)).strip()
         key = match_key(item.base_title or item.original_title) or slugify(item.original_title)
-        amount = amounts.amount_of(item.original_title) if item.product_type == "gift_card" else None
+        amount = (
+            amounts.amount_of(item.original_title, item.product_type)
+            if item.product_type in amounts.SPLIT_TYPES
+            else None
+        )
         if amount:
             # Each face value is its own product ("PlayStation Network Card £15"), never one product for all.
             title = amounts.titled(title, amount)

@@ -1,4 +1,4 @@
-"""Gift cards of different face values are different products.
+"""Gift cards and currency packs of different amounts are different products.
 
 A supplier lists "PlayStation Network Card" in 5 EUR, 30 CHF, 100 CHF, $10... Without the amount in the name
 they all land in one product and one variant per platform and region: one page, one price, mixed pictures.
@@ -7,6 +7,7 @@ the others become new draft products with their own variants, supplier records, 
 """
 
 import json
+import re
 import uuid
 from typing import Any
 
@@ -14,7 +15,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalogue import sku
-from app.catalogue.normalize import denominations, match_key
+from app.catalogue.normalize import face_values, match_key
 from app.catalogue.repositories import ProductRepository
 from app.core.errors import AppError
 from app.db.models import (
@@ -30,19 +31,19 @@ from app.db.models import (
 )
 
 _SYMBOLS = {"£": "gbp", "$": "usd", "€": "eur"}
+SPLIT_TYPES = ("gift_card", "game_currency")
 
 
 def key_part(amount: str) -> str:
-    """ "£15" gives "gbp 15" and "20 EUR" gives "eur 20": the currency stays in the match key."""
-    a = amount.strip()
-    if a[0] in _SYMBOLS:
-        return f"{_SYMBOLS[a[0]]} {a[1:].strip()}"
-    num, _, cur = a.partition(" ")
-    return f"{cur.lower()} {num}"
+    """ "£15" gives "gbp 15", "20 EUR" and "EUR 20" give "eur 20": the unit stays in the match key."""
+    number = re.search(r"\d[\d,.]*", amount)
+    assert number is not None
+    unit = (amount[: number.start()] + amount[number.end() :]).strip()
+    return f"{_SYMBOLS.get(unit, unit.lower())} {number.group(0)}"
 
 
-def amount_of(title: str) -> str | None:
-    found = denominations([title])
+def amount_of(title: str, product_type: str = "gift_card") -> str | None:
+    found = face_values([title], product_type)
     return found[0] if found else None
 
 
@@ -57,7 +58,7 @@ async def _groups(db: AsyncSession, product: Product) -> tuple[dict[str, list[Su
     groups: dict[str, list[SupplierProduct]] = {}
     unknown = 0
     for sp in sps:
-        a = amount_of(sp.original_title)
+        a = amount_of(sp.original_title, product.product_type)
         if a is None:
             unknown += 1
             continue
@@ -71,7 +72,7 @@ async def plan(db: AsyncSession, product: Product) -> dict[str, Any]:
     return {
         "product": product.canonical_title,
         "type": product.product_type,
-        "splittable": product.product_type == "gift_card" and len(ordered) > 1,
+        "splittable": product.product_type in SPLIT_TYPES and len(ordered) > 1,
         "keeps": ordered[0][0] if ordered else None,
         "groups": [
             {
@@ -87,8 +88,8 @@ async def plan(db: AsyncSession, product: Product) -> dict[str, Any]:
 
 
 async def split(db: AsyncSession, product: Product) -> dict[str, Any]:
-    if product.product_type != "gift_card":
-        raise AppError(422, "not_gift_card", "Only gift cards are split by face value.")
+    if product.product_type not in SPLIT_TYPES:
+        raise AppError(422, "not_gift_card", "Only gift cards and game currency are split by amount.")
     groups, _ = await _groups(db, product)
     if len(groups) < 2:
         raise AppError(409, "nothing_to_split", "This product has one face value or none: nothing to split.")

@@ -347,3 +347,20 @@ async def test_gift_card_face_values_are_separate_products_and_existing_ones_spl
         assert moved.product_id == new_id and moved.variant_id != v.id
         with pytest.raises(AppError):
             await amounts.split(db, old)
+
+
+def test_amounts_are_read_the_way_suppliers_write_them() -> None:
+    from app.catalogue.amounts import key_part
+    from app.catalogue.normalize import face_values, shared_value
+    from app.publishing.titles import listing_title
+
+    coins = "Minecraft Minecoins Pack - 1720 Coins AT CD Key"
+    assert face_values([coins], "game_currency") == ["1720 Coins"]
+    assert face_values(["Rewarble TikTok CAD 5 Gift Card"], "gift_card") == ["CAD 5"]
+    assert face_values(["Sudden Strike 2 Gold"], "game_currency") == []
+    assert key_part("CAD 5") == key_part("5 CAD") == "cad 5"
+    assert shared_value([coins, "Minecraft Minecoins Pack"], "game_currency") == []
+    title = listing_title(
+        "Minecraft Minecoins Pack", "", "Austria", "Other", "key", "game_currency", ["1720 Coins"]
+    )
+    assert title == "Minecraft Minecoins Pack 1720 Coins (Austria)"

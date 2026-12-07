@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import markup
-from app.catalogue.normalize import denominations, fold, payload_checksum
+from app.catalogue.normalize import face_values, fold, payload_checksum
 from app.db.models import Product, ProductCategory, ProductMedia, ProductVariant, SupplierProduct
 
 MAX_DESCRIPTION = 6000
@@ -203,7 +203,7 @@ async def gather(
         "image_urls": [m.source_url for m in media],
     }
     if product.product_type in ("gift_card", "game_currency"):
-        values = denominations([sp.original_title for sp in sps])
+        values = face_values([sp.original_title for sp in sps], product.product_type)
         if values:  # the amount the buyer receives; absent for other products so their hash is unchanged
             facts["face_values"] = values
     description = ""

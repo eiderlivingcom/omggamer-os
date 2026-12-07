@@ -8,6 +8,8 @@ The device and store words match the store's own title rules (mu-plugin omg-titl
 
 import re
 
+from app.catalogue.normalize import face_values
+
 _PC = (
     "steam",
     "epic games",
@@ -125,10 +127,10 @@ def type_label(delivery: str, product_type: str) -> str:
     return "Digital Key"
 
 
-def with_amount(name: str, amounts: list[str]) -> str:
+def with_amount(name: str, amounts: list[str], product_type: str = "gift_card") -> str:
     """A gift card or currency name that lacks its face value gets it from the supplier titles: only when
     they name exactly one value (several would be a guess)."""
-    if len(amounts) != 1 or re.search(r"\d", name):
+    if len(amounts) != 1 or face_values([name], product_type):
         return name
     return f"{name} {amounts[0]}"
 
@@ -145,7 +147,7 @@ def listing_title(
     """edition: "" for Standard (never written). amounts: face values found in the supplier titles."""
     name = game_name(title)
     if amounts and (product_type in ("gift_card", "game_currency") or delivery == "gift_card"):
-        name = with_amount(name, amounts)
+        name = with_amount(name, amounts, product_type)
     if edition and edition.lower() not in name.lower():
         name = f"{name} {edition}"
     if region and region.lower() != "any":

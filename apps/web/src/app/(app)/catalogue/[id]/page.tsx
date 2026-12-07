@@ -349,7 +349,7 @@ export default function ProductPage() {
               {c ? "Regenerate AI" : "Generate AI content"}
             </Button>
           )}
-          {can("catalogue:write") && p.product_type === "gift_card" && (
+          {can("catalogue:write") && (p.product_type === "gift_card" || p.product_type === "game_currency") && (
             <Button variant="ghost" disabled={busy} onClick={splitByAmount}>Split by amount</Button>
           )}
           {can("publishing:approve") && <Button disabled={busy} onClick={() => act("approve")}>Approve</Button>}
