@@ -146,19 +146,26 @@ def is_game_currency(title: str) -> bool:
     )
 
 
-# A gift card's face value as the supplier writes it: "$20", "£15", "20 EUR", "CAD 5", "1,000 TRY".
-_CODES = "EUR|USD|GBP|CAD|AUD|NZD|TRY|PLN|BRL|INR|JPY|CHF|SEK|NOK|DKK|AED|SAR|MXN|ARS|CLP|ZAR"
+# A gift card's face value as the supplier writes it: "$20", "A$50", "₺250", "20 EUR", "CAD 5".
+_CODES = (
+    "EUR|USD|GBP|CAD|AUD|NZD|TRY|TL|PLN|BRL|INR|JPY|CHF|SEK|NOK|DKK|AED|SAR|MXN|ARS|CLP|ZAR|RUB|SGD|MYR|PHP|THB"
+    "|KRW|BGN|CNY|ILS|IQD|RON|HKD|TWD|IDR|VND|HUF|CZK|COP|PEN|KZT|UAH|EGP|KWD|QAR|OMR|BHD|JOD|NGN|PKR|UYU"
+)
+_SIGN = r"(?:(?:NZD|NZ|AUD|AU|A|CA|HK|SG|S|US|R)?\$|[£€₺₹¥₽₩₱฿₫])"
+_NUMBER = r"\d[\d,]*(?:\.\d+)?"
 _AMOUNT = re.compile(
-    r"(?<![\w.])(?:[£$€]\s?\d[\d,]*(?:\.\d+)?"
-    rf"|(?:{_CODES})\s?\d[\d,]*(?:\.\d+)?(?![\w])"
-    rf"|\d[\d,]*(?:\.\d+)?\s?(?:{_CODES})\b)",
+    rf"(?<![\w.])(?:{_SIGN}\s?{_NUMBER}"
+    rf"|(?:{_CODES})\s?{_NUMBER}(?!\w)"
+    rf"|{_NUMBER}\s?(?:(?:{_CODES}|\u0440\u0443\u0431)\b|[$€₺₹¥₽₩₱฿₫](?!\w)))",
     re.IGNORECASE,
 )
-# A currency pack's size: "1720 Coins", "1,000 V-Bucks", "5025 Valorant Points".
+# A subscription card delivers time instead of money: "12 Months", "12-Month".
+_DURATION = re.compile(r"(?<![\w.])(\d{1,3})[\s-]*(day|week|month|year)s?\b", re.IGNORECASE)
+# A currency pack's size: "1720 Coins", "1,000 V-Bucks", "5000 (+700 Bonus) Coins".
 _PACK = re.compile(
-    r"(?<![\w.])(\d[\d,]*)\s*"
+    r"(?<![\w.])(\d[\d,]*)\s*(?:\(\s*\+\s*[\d,]+\s*bonus\s*\)\s*)?"
     r"(?:(?:fc|fifa|apex|valorant|riot|cod|nba|call of duty|ultimate team)\s+)?"
-    r"(v-?bucks|robux|minecoins|gold bars|points|coins|diamonds|gems|crystals|credits|uc|vp|rp|cp|vc"
+    r"(v-?bucks|robux|minecoins|g-coins|gold bars|points|coins|diamonds|gems|crystals|credits|uc|vp|rp|cp|vc"
     r"|tokens|crowns|platinum|shards|bucks|gold|silver|atoms)\b",
     re.IGNORECASE,
 )
@@ -199,8 +206,27 @@ def pack_sizes(titles: list[str]) -> list[str]:
     return out
 
 
+def durations(titles: list[str]) -> list[str]:
+    out: list[str] = []
+    for t in titles:
+        for m in _DURATION.finditer(t or ""):
+            n = int(m.group(1))
+            v = f"{n} {m.group(2).title()}{'' if n == 1 else 's'}"
+            if v not in out:
+                out.append(v)
+    return out
+
+
 def face_values(titles: list[str], product_type: str) -> list[str]:
-    return pack_sizes(titles) if product_type == "game_currency" else denominations(titles)
+    """What a gift card or currency pack delivers, as the supplier titles say it."""
+    out: list[str] = []
+    for t in titles:
+        # Per title: a pack size first for currency, else money ("$1,500,000 Cash Card"), else a duration.
+        found = (pack_sizes([t]) if product_type == "game_currency" else []) or denominations([t])
+        if not found and product_type == "gift_card":
+            found = durations([t])
+        out += [v for v in found if v not in out]
+    return out
 
 
 def shared_value(titles: list[str], product_type: str) -> list[str]:

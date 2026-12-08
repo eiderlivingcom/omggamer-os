@@ -428,3 +428,31 @@ async def test_amount_audit_runs() -> None:
 
     async with get_sessionmaker()() as db:
         assert isinstance(await amount_audit.audit(db), dict)
+
+
+def test_amounts_in_the_formats_the_supplier_uses() -> None:
+    from app.catalogue.amounts import key_part
+    from app.catalogue.normalize import face_values
+
+    gift = {
+        "Sheng Siong SGD 5 Gift Card SG": "SGD 5",
+        "Twitch A$50 Gift Card AU": "A$50",
+        "Teknosa ₺250 Gift Card TR": "₺250",
+        "PlayStation Network Card ¥10000 JP": "¥10000",
+        "iTunes 700 \u0440\u0443\u0431 RU Card": "700 \u0420\u0423\u0411",
+        "GGHeaven.com 5$ Gift Card": "5$",
+        "Razer Gold NZD$100 NZ": "NZD$100",
+        "Deezer Premium 12 Months Subscription Voucher FR": "12 Months",
+    }
+    for title, value in gift.items():
+        assert face_values([title], "gift_card") == [value], title
+        assert key_part(value)
+    currency = {
+        "Grand Theft Auto Online - $1,500,000 Great White Shark Cash Card PC": "$1,500,000",
+        "League of Legends BRL 20 Prepaid RP Card BR": "BRL 20",
+        "PUBG - 1050 G-Coins PC Steam CD Key": "1050 G-Coins",
+        "Overwatch 2 - 5000 (+700 Bonus) Coins DLC": "5000 Coins",
+    }
+    for title, value in currency.items():
+        assert face_values([title], "game_currency") == [value], title
+    assert face_values(["RoboCop 3 PC"], "gift_card") == []
