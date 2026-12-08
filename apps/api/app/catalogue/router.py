@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from app.ai import queue as ai_queue
-from app.catalogue import amounts, repair
+from app.catalogue import amounts, bulk_fix, repair
 from app.catalogue.bulk import BulkService
 from app.catalogue.repositories import StorefrontRepository, SupplierRepository
 from app.catalogue.schemas import (
@@ -282,6 +282,34 @@ async def merge_product(
 
 class RepairIn(BaseModel):
     product_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+
+
+class BulkFixIn(BaseModel):
+    step: Literal["games", "split"]
+    apply: bool = False
+    limit: int = Field(default=20, ge=1, le=200)
+    skip: list[uuid.UUID] = Field(default_factory=list, max_length=2000)
+
+
+@router.post("/catalogue/bulk-fix", response_model=dict[str, Any])
+async def bulk_fix_drafts(
+    body: BulkFixIn,
+    request: Request,
+    db: DB,
+    actor: CurrentUser,
+    _: User = require("catalogue:write"),
+) -> dict[str, Any]:
+    result = await bulk_fix.run(db, body.step, body.apply, body.limit, set(body.skip))
+    if body.apply:
+        await record(
+            db,
+            f"catalogue.bulk_{body.step}",
+            actor=actor,
+            summary=f"{result['done']} draft products fixed, {len(result['failed'])} failed",
+            request=request,
+        )
+        await db.commit()
+    return result
 
 
 @router.get("/catalogue/amount-audit", response_model=dict[str, Any])

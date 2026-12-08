@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.catalogue.normalize import face_values, shared_value
+from app.catalogue.normalize import record_values, shared_value
 from app.db.models import Product, ProductVariant, SupplierProduct
 from app.publishing.runner import variant_group_key
 
@@ -15,7 +15,9 @@ from app.publishing.runner import variant_group_key
 async def audit(db: AsyncSession) -> dict[str, Any]:
     rows = (
         await db.execute(
-            select(Product, ProductVariant, SupplierProduct.original_title)
+            select(
+                Product, ProductVariant, SupplierProduct.original_title, SupplierProduct.original_description
+            )
             .join(SupplierProduct, SupplierProduct.product_id == Product.id)
             .join(ProductVariant, ProductVariant.id == SupplierProduct.variant_id)
             .where(
@@ -23,13 +25,15 @@ async def audit(db: AsyncSession) -> dict[str, Any]:
             )
         )
     ).all()
-    listings: dict[tuple[Any, ...], tuple[Product, list[str]]] = {}
-    for product, variant, title in rows:
-        listings.setdefault((product.id, *variant_group_key(variant)), (product, []))[1].append(title)
+    listings: dict[tuple[Any, ...], tuple[Product, list[tuple[str, str | None]]]] = {}
+    for product, variant, title, text in rows:
+        key = (product.id, *variant_group_key(variant))
+        listings.setdefault(key, (product, []))[1].append((title, text))
 
     out: dict[str, Any] = {}
-    for product, titles in listings.values():
+    for product, records in listings.values():
         kind = product.product_type
+        titles = [t for t, _ in records]
         r = out.setdefault(
             kind,
             {
@@ -43,10 +47,12 @@ async def audit(db: AsyncSession) -> dict[str, Any]:
             },
         )
         r["listings"] += 1
-        if face_values([product.canonical_title], kind) or shared_value(titles, kind):
+        if record_values(product.canonical_title, None, kind) or shared_value(
+            titles, kind, [d for _, d in records]
+        ):
             r["with_amount"] += 1
             continue
-        found = face_values(titles, kind)
+        found = list(dict.fromkeys(v for t, d in records for v in record_values(t, d, kind)))
         why = "mixed" if found else "unread"
         r[why] += 1
         example = {"product": product.canonical_title, "titles": titles[:3], "amounts": found[:6]}

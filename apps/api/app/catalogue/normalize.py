@@ -151,7 +151,7 @@ _CODES = (
     "EUR|USD|GBP|CAD|AUD|NZD|TRY|TL|PLN|BRL|INR|JPY|CHF|SEK|NOK|DKK|AED|SAR|MXN|ARS|CLP|ZAR|RUB|SGD|MYR|PHP|THB"
     "|KRW|BGN|CNY|ILS|IQD|RON|HKD|TWD|IDR|VND|HUF|CZK|COP|PEN|KZT|UAH|EGP|KWD|QAR|OMR|BHD|JOD|NGN|PKR|UYU"
 )
-_SIGN = r"(?:(?:NZD|NZ|AUD|AU|A|CA|HK|SG|S|US|R)?\$|[£€₺₹¥₽₩₱฿₫])"
+_SIGN = r"(?:(?:NZD|NZ|AUD|AU|A|CA|C|HK|SG|S|US|R)?\$|Rp(?=\d)|R(?=\d{2,}\s+ZA\b)|[£€₺₹¥₽₩₱฿₫])"
 _NUMBER = r"\d[\d,]*(?:\.\d+)?"
 _AMOUNT = re.compile(
     rf"(?<![\w.])(?:{_SIGN}\s?{_NUMBER}"
@@ -229,9 +229,39 @@ def face_values(titles: list[str], product_type: str) -> list[str]:
     return out
 
 
-def shared_value(titles: list[str], product_type: str) -> list[str]:
-    """The one value every title names, as a list of one; empty when any title names none or another."""
-    found = [face_values([t], product_type) for t in titles]
+# Words that say a record is money or credit even when no amount can be read from it.
+_CREDIT_WORDS = re.compile(
+    r"\b(card|ecard|prepaid|voucher|top[\s-]?up|points|coins|diamonds|gems|crystals|credits|tokens|uc|vp|rp)\b",
+    re.IGNORECASE,
+)
+
+
+def looks_like_currency(title: str) -> bool:
+    """Cautious: used to decide that a record is NOT a game."""
+    if is_game_with_currency(title):
+        return False
+    return bool(
+        is_game_currency(title) or face_values([title], "game_currency") or _CREDIT_WORDS.search(title or "")
+    )
+
+
+def record_values(title: str, description: str | None, product_type: str) -> list[str]:
+    """What one supplier record delivers. The title says it; otherwise the description, but only when it names
+    exactly one value. Lengths of time in a description ("valid for 12 months") are not an amount."""
+    found = face_values([title], product_type)
+    if found or not description:
+        return found
+    pack = pack_sizes([description]) if product_type == "game_currency" else []
+    told = pack or denominations([description])
+    return told if len(told) == 1 else []
+
+
+def shared_value(
+    titles: list[str], product_type: str, descriptions: list[str | None] | None = None
+) -> list[str]:
+    """The one value every record names, as a list of one; empty when any record names none or another."""
+    told = descriptions or [None] * len(titles)
+    found = [record_values(t, d, product_type) for t, d in zip(titles, told, strict=True)]
     if not found or any(len(f) != 1 or f != found[0] for f in found):
         return []
     return found[0]

@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalogue import sku
-from app.catalogue.normalize import face_values, match_key
+from app.catalogue.normalize import match_key, record_values
 from app.catalogue.repositories import ProductRepository
 from app.core.errors import AppError
 from app.db.models import (
@@ -42,8 +42,8 @@ def key_part(amount: str) -> str:
     return f"{_SYMBOLS.get(unit, unit.lower())} {number.group(0)}"
 
 
-def amount_of(title: str, product_type: str = "gift_card") -> str | None:
-    found = face_values([title], product_type)
+def amount_of(title: str, product_type: str = "gift_card", description: str | None = None) -> str | None:
+    found = record_values(title, description, product_type)
     return found[0] if found else None
 
 
@@ -56,13 +56,14 @@ async def _groups(db: AsyncSession, product: Product) -> tuple[dict[str, list[Su
         (await db.execute(select(SupplierProduct).where(SupplierProduct.product_id == product.id))).scalars()
     )
     groups: dict[str, list[SupplierProduct]] = {}
+    shown: dict[str, str] = {}  # "€25" and "EUR 25" are one amount
     unknown = 0
     for sp in sps:
-        a = amount_of(sp.original_title, product.product_type)
+        a = amount_of(sp.original_title, product.product_type, sp.original_description)
         if a is None:
             unknown += 1
             continue
-        groups.setdefault(a, []).append(sp)
+        groups.setdefault(shown.setdefault(key_part(a), a), []).append(sp)
     return groups, unknown
 
 

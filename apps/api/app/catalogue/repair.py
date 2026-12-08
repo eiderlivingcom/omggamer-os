@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalogue import sku
 from app.catalogue.amounts import move_records
-from app.catalogue.normalize import base_title, is_game_currency, match_key
+from app.catalogue.normalize import base_title, looks_like_currency, match_key
 from app.catalogue.repositories import ProductRepository
 from app.db.models import Product, ProductVariant, SupplierProduct
 
@@ -33,7 +33,7 @@ async def _sorted_records(
     currency: list[SupplierProduct] = []
     other: list[tuple[SupplierProduct, str]] = []
     for sp, delivery in rows:
-        if delivery != "account" and is_game_currency(sp.original_title):
+        if delivery != "account" and looks_like_currency(sp.original_title):
             currency.append(sp)
         else:
             other.append((sp, delivery or "key"))

@@ -17,12 +17,13 @@ async def listing_amounts(
     ids = list(variant_ids)
     if not ids:
         return []
-    titles = (
+    records = (
         await db.execute(
-            select(SupplierProduct.original_title)
+            select(SupplierProduct.original_title, SupplierProduct.original_description)
             .where(SupplierProduct.product_id == product_id, SupplierProduct.variant_id.in_(ids))
             .order_by(SupplierProduct.created_at)
         )
-    ).scalars()
+    ).all()
     product = await db.get(Product, product_id)
-    return shared_value(list(titles), product.product_type if product else "")
+    kind = product.product_type if product else ""
+    return shared_value([t for t, _ in records], kind, [d for _, d in records])

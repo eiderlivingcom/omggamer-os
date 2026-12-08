@@ -456,3 +456,54 @@ def test_amounts_in_the_formats_the_supplier_uses() -> None:
     for title, value in currency.items():
         assert face_values([title], "game_currency") == [value], title
     assert face_values(["RoboCop 3 PC"], "gift_card") == []
+
+
+def test_the_description_gives_the_amount_when_the_title_does_not() -> None:
+    from app.catalogue.normalize import record_values, shared_value
+
+    name = "Grand Theft Auto Online - Great White Shark Cash Card"
+    one = "Get a $1,500,000 Cash Card for GTA Online."
+    assert record_values(name, one, "game_currency") == ["$1,500,000"]
+    assert record_values(name, "Cards of $250,000 and $1,500,000 exist.", "game_currency") == []
+    assert record_values("Deezer Voucher", "Valid for 12 months.", "gift_card") == []
+    assert record_values("PSN Card 10 EUR", "Costs $12.", "gift_card") == ["10 EUR"]
+    assert shared_value([name], "game_currency", [one]) == ["$1,500,000"]
+    assert record_values("Uber C$150 CA Gift Card", None, "gift_card") == ["C$150"]
+
+
+async def test_bulk_fix_splits_drafts_and_leaves_real_currency_alone() -> None:
+    from app.catalogue import bulk_fix
+    from app.catalogue.normalize import looks_like_currency
+
+    assert looks_like_currency("VALORANT C$50 CA CD Key")
+    assert looks_like_currency("League of Legends Prepaid RP Card")
+    assert not looks_like_currency("FIFA 21 EU EA App CD Key")
+    assert not looks_like_currency("Sudden Strike 3 Gold PC Steam CD Key")
+    async with get_sessionmaker()() as db:
+        k = await _kinguin(db)
+        mixed = Product(
+            canonical_title="Soriana", slug="soriana-t", match_key="soriana t", product_type="gift_card"
+        )
+        db.add(mixed)
+        await db.flush()
+        v = ProductVariant(
+            product_id=mixed.id, sku="OMG-SOR-1", platform="Other", region="Mexico", variant_key="z"
+        )
+        db.add(v)
+        await db.flush()
+        for ext, title in (("s1", "Soriana MXN 250 Gift Card"), ("s2", "Soriana MXN 500 Gift Card")):
+            db.add(
+                SupplierProduct(
+                    supplier_id=k.id,
+                    external_product_id=ext,
+                    original_title=title,
+                    product_id=mixed.id,
+                    variant_id=v.id,
+                )
+            )
+        await db.commit()
+        preview = await bulk_fix.run(db, "split", False, 200, set())
+        assert preview["eligible"] >= 1 and preview["done"] == 0
+        done = await bulk_fix.run(db, "split", True, 200, set())
+        assert done["done"] >= 1 and not done["failed"]
+        assert (await bulk_fix.run(db, "split", False, 200, set()))["eligible"] == 0
