@@ -421,3 +421,10 @@ async def test_a_game_marked_as_currency_gets_its_type_back_and_loses_its_curren
         ).scalar_one()
         assert atoms.product_id != game.id and atoms.variant_id != v.id
         assert await repair.repair(db, game) is None
+
+
+async def test_amount_audit_runs() -> None:
+    from app.catalogue import amount_audit
+
+    async with get_sessionmaker()() as db:
+        assert isinstance(await amount_audit.audit(db), dict)

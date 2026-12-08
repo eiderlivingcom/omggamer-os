@@ -284,6 +284,13 @@ class RepairIn(BaseModel):
     product_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
 
 
+@router.get("/catalogue/amount-audit", response_model=dict[str, Any])
+async def amount_audit_report(db: DB, _: User = require("catalogue:read")) -> dict[str, Any]:
+    from app.catalogue import amount_audit  # imports the publisher, which imports this package
+
+    return await amount_audit.audit(db)
+
+
 @router.get("/catalogue/repair-currency", response_model=list[dict[str, Any]])
 async def repair_currency_plan(db: DB, _: User = require("catalogue:read")) -> list[dict[str, Any]]:
     """Published games wrongly marked as game currency: what would change."""
