@@ -517,3 +517,10 @@ def test_one_amount_however_it_is_written() -> None:
     assert key_part("$1,000") == key_part("USD 1000")
     assert key_part("₺250") == key_part("250 TL") == key_part("TRY 250")
     assert key_part("25 Gold Bars") == "gold bars 25"
+
+
+def test_virtual_currency_packs() -> None:
+    from app.catalogue.normalize import face_values
+
+    title = "WWE 2K24: 15,000 Virtual Currency Pack XBOX One CD Key"
+    assert face_values([title], "game_currency") == ["15000 Virtual Currency"]

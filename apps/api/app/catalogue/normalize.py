@@ -166,7 +166,7 @@ _PACK = re.compile(
     r"(?<![\w.])(\d[\d,]*)\s*(?:\(\s*\+\s*[\d,]+\s*bonus\s*\)\s*)?"
     r"(?:(?:fc|fifa|apex|valorant|riot|cod|nba|call of duty|ultimate team)\s+)?"
     r"(v-?bucks|robux|minecoins|g-coins|gold bars|points|coins|diamonds|gems|crystals|credits|uc|vp|rp|cp|vc"
-    r"|tokens|crowns|platinum|shards|bucks|gold|silver|atoms)\b",
+    r"|tokens|crowns|platinum|shards|bucks|gold|silver|atoms|virtual currency)\b",
     re.IGNORECASE,
 )
 
