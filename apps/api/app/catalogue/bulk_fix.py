@@ -16,7 +16,8 @@ async def _drafts(db: AsyncSession, types: tuple[str, ...]) -> list[uuid.UUID]:
     return list((await db.execute(q.order_by(Product.created_at))).scalars())
 
 
-async def _mixed(db: AsyncSession) -> list[uuid.UUID]:
+async def _mixed(db: AsyncSession) -> dict[uuid.UUID, int]:
+    """{product: how many new products splitting it makes}."""
     rows = (
         await db.execute(
             select(
@@ -35,10 +36,11 @@ async def _mixed(db: AsyncSession) -> list[uuid.UUID]:
         a = amounts.amount_of(title, kind, text)
         if a:
             found.setdefault(pid, set()).add(amounts.key_part(a))
-    return [pid for pid, values in found.items() if len(values) > 1]
+    return {pid: len(values) - 1 for pid, values in found.items() if len(values) > 1}
 
 
 async def run(db: AsyncSession, step: str, apply: bool, limit: int, skip: set[uuid.UUID]) -> dict[str, Any]:
+    extra: dict[uuid.UUID, int] = {}
     if step == "games":
         ids = []
         for pid in await _drafts(db, ("game_currency",)):
@@ -46,9 +48,17 @@ async def run(db: AsyncSession, step: str, apply: bool, limit: int, skip: set[uu
             if product is not None and await repair.plan(db, product):
                 ids.append(pid)
     else:
-        ids = await _mixed(db)
+        extra = await _mixed(db)
+        ids = list(extra)
     ids = [i for i in ids if i not in skip]
-    out: dict[str, Any] = {"eligible": len(ids), "done": 0, "created": 0, "failed": [], "examples": []}
+    out: dict[str, Any] = {
+        "eligible": len(ids),
+        "new_products": sum(extra.get(i, 0) for i in ids),
+        "done": 0,
+        "created": 0,
+        "failed": [],
+        "examples": [],
+    }
     for pid in ids[:limit]:
         product = await db.get(Product, pid)
         if product is None:
