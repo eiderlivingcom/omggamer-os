@@ -30,7 +30,34 @@ from app.db.models import (
     SupplierProduct,
 )
 
-_SYMBOLS = {"£": "gbp", "$": "usd", "€": "eur"}
+# One unit per currency, however the supplier writes it: "A$50" and "AUD 50" are the same card.
+_SYMBOLS = {
+    "£": "gbp",
+    "$": "usd",
+    "us$": "usd",
+    "€": "eur",
+    "a$": "aud",
+    "au$": "aud",
+    "c$": "cad",
+    "ca$": "cad",
+    "nz$": "nzd",
+    "nzd$": "nzd",
+    "hk$": "hkd",
+    "s$": "sgd",
+    "sg$": "sgd",
+    "r$": "brl",
+    "r": "zar",
+    "₺": "try",
+    "tl": "try",
+    "₹": "inr",
+    "₽": "rub",
+    "\u0440\u0443\u0431": "rub",
+    "₩": "krw",
+    "₱": "php",
+    "฿": "thb",
+    "₫": "vnd",
+    "rp": "idr",
+}
 SPLIT_TYPES = ("gift_card", "game_currency")
 
 
@@ -39,7 +66,8 @@ def key_part(amount: str) -> str:
     number = re.search(r"\d[\d,.]*", amount)
     assert number is not None
     unit = (amount[: number.start()] + amount[number.end() :]).strip()
-    return f"{_SYMBOLS.get(unit, unit.lower())} {number.group(0)}"
+    unit = unit.lower()
+    return f"{_SYMBOLS.get(unit, unit)} {number.group(0).replace(',', '').rstrip('.')}"
 
 
 def amount_of(title: str, product_type: str = "gift_card", description: str | None = None) -> str | None:

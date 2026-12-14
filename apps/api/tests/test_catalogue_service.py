@@ -507,3 +507,13 @@ async def test_bulk_fix_splits_drafts_and_leaves_real_currency_alone() -> None:
         done = await bulk_fix.run(db, "split", True, 200, set())
         assert done["done"] >= 1 and not done["failed"]
         assert (await bulk_fix.run(db, "split", False, 200, set()))["eligible"] == 0
+
+
+def test_one_amount_however_it_is_written() -> None:
+    from app.catalogue.amounts import key_part
+
+    assert key_part("A$50") == key_part("AUD 50") == key_part("50 AUD") == "aud 50"
+    assert key_part("C$150") == key_part("CAD 150")
+    assert key_part("$1,000") == key_part("USD 1000")
+    assert key_part("₺250") == key_part("250 TL") == key_part("TRY 250")
+    assert key_part("25 Gold Bars") == "gold bars 25"
