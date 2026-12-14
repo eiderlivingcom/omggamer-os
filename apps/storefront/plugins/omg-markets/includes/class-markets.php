@@ -32,6 +32,9 @@ final class OMG_Markets
                 'US' => $m('USD'), 'GB' => $m('GBP'), 'AU' => $m('AUD'), 'CA' => $m('CAD'), 'NZ' => $m('NZD'),
                 'IE' => $m('EUR'), 'DE' => $m('EUR'), 'FR' => $m('EUR'), 'ES' => $m('EUR'), 'IT' => $m('EUR'),
                 'NL' => $m('EUR'), 'IN' => $m('INR'),
+                // Asia and the Gulf.
+                'SG' => $m('SGD'), 'MY' => $m('MYR'), 'AE' => $m('AED'), 'SA' => $m('SAR'), 'QA' => $m('QAR'),
+                'KW' => $m('KWD'), 'BH' => $m('BHD'), 'OM' => $m('OMR'),
             ] + self::europe($m),
             // Product region (pa_region slug) => countries it can be activated in. "*" = everywhere, "" = no feed.
             'regions' => [
@@ -62,7 +65,7 @@ final class OMG_Markets
                 'south-korea' => 'KR',
                 'singapore' => 'SG',
                 'taiwan' => 'TW',
-                'middle-east-north-africa' => '',
+                'middle-east-north-africa' => 'AE,SA,QA,KW,BH,OM',
                 'russia-vpn-activation' => '',
                 // Too vague to promise activation anywhere: kept out of every feed.
                 'asia' => '',
