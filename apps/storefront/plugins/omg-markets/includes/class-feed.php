@@ -194,7 +194,7 @@ final class OMG_Markets_Feed
 
     private static function brand(WC_Product $p): string
     {
-        foreach (['product_brand', 'pa_publishers'] as $tax) {
+        foreach (['pa_publishers', 'product_brand'] as $tax) {
             if (taxonomy_exists($tax)) {
                 $names = wc_get_product_terms($p->get_id(), $tax, ['fields' => 'names']);
                 if ($names) {
@@ -250,9 +250,8 @@ final class OMG_Markets_Feed
             $base = [
                 'gmc' => $gmc,
                 'brand' => $gmc['brand'] ?? self::brand($parent),
-                'description' => $gmc['description'] ?? self::description($parent),
-                'product_type' => $gmc['product_type'] ?? $cat_path,
-                'gpc' => $gmc['gpc'] ?? $gpc,
+                'cat_path' => $cat_path,
+                'gpc' => $gpc,
                 'gallery' => array_slice(array_filter(array_map(static fn ($i) => wp_get_attachment_image_url($i, 'full'), $parent->get_gallery_image_ids())), 0, 10),
                 'parent_regions' => wc_get_product_terms($id, 'pa_region', ['fields' => 'slugs']),
             ];
@@ -336,11 +335,8 @@ final class OMG_Markets_Feed
         return class_exists('OMG_SEO') ? (string) OMG_SEO::physical($product_id) : '';
     }
 
-    /**
-     * Shopping title, same structure as the product page: "Hollow Knight: Silksong (Americas) (Nintendo Switch) -
-     * Nintendo eShop - Digital Key" (omg-titles.php); at most 150 characters.
-     */
-    private static function title(WC_Product $p, ?WC_Product $parent): string
+    /** What one item is: name, platform, region, edition and product type ('hardware'/'accessory' when physical). */
+    private static function facts(WC_Product $p, ?WC_Product $parent): array
     {
         $name = html_entity_decode(wp_strip_all_tags($parent ? $parent->get_name() : $p->get_name()), ENT_QUOTES);
         $attr = static function (WC_Product $x, string $key): string {
@@ -371,6 +367,113 @@ final class OMG_Markets_Feed
         if (strcasecmp($attr($p, 'type'), 'Gift') === 0) {
             $type = 'gift_link'; // a store gift link (e.g. Steam gift), not a key
         }
+        return compact('name', 'platform', 'region', 'edition', 'type');
+    }
+
+    /** Gift cards and game currency whose brand is the card or game itself. */
+    private static function card_brand(string $name): string
+    {
+        foreach (['PlayStation', 'PSN' => 'PlayStation', 'Xbox', 'Nintendo', 'Steam', 'Roblox', 'TikTok', 'Apple', 'iTunes' => 'Apple', 'Google Play', 'Amazon', 'Razer', 'Netflix', 'Spotify', 'Uber', 'Fortnite' => 'Epic Games', 'Minecraft' => 'Mojang', 'Valorant' => 'Riot Games', 'League of Legends' => 'Riot Games'] as $word => $brand) {
+            $word = is_int($word) ? $brand : $word;
+            if (preg_match('/\b' . preg_quote($word, '/') . '\b/i', $name)) {
+                return $brand;
+            }
+        }
+        return '';
+    }
+
+    private static function product_type(string $type, string $cat_path): string
+    {
+        if (in_array($type, ['hardware', 'accessory'], true)) {
+            return $cat_path;
+        }
+        if ($type === 'gift_card') {
+            return 'Gift Cards';
+        }
+        if ($type === 'game_currency') {
+            return 'Game Currency';
+        }
+        if ($type === 'game_account') {
+            return 'Game Accounts';
+        }
+        if ($type === 'software') {
+            return 'Software';
+        }
+        // Games and their add-ons: "Game Keys", keeping the genre when the category has one.
+        return str_starts_with($cat_path, 'Game Keys >') ? $cat_path : 'Game Keys';
+    }
+
+    /**
+     * Merchant Center description written from the listing's facts (what it is, device, store, region, delivery),
+     * followed by the website's own text about the product when it has real text.
+     */
+    private static function merchant_description(array $f, string $title, string $website_html): string
+    {
+        $type = $f['type'] ?: 'game';
+        $devices = [];
+        $store = '';
+        if ($f['platform'] !== '') {
+            $devices = function_exists('omg_title_devices') ? omg_title_devices($f['platform']) : $f['platform'];
+            $store = function_exists('omg_title_store') ? omg_title_store($f['platform']) : '';
+        }
+        $devices = is_string($devices) ? $devices : '';
+        $for = $devices !== '' ? ' for ' . $devices : '';
+        $name = trim((string) preg_replace('/\s+-\s+(Digital Key|Gift Card|Account|DLC Key|Subscription|Gift)$/i', '', $title));
+        // The title ends "(Region) (Device) - Store": said once each, in the sentences below.
+        $name = trim((string) preg_replace('/\s+-\s+(Steam|PSN|Xbox Live|Nintendo eShop|Epic Games|GOG|EA App|Ubisoft Connect|Battle\.net|Rockstar|Microsoft Store)$/i', '', $name));
+        $name = trim((string) preg_replace('/(\s+\([^()]*\))+$/', '', $name)) ?: $title;
+
+        $what = [
+            'game' => "$name is a digital game key$for.",
+            'dlc' => "$name is downloadable content (DLC)$for, sent as a digital key. The base game is needed to use it.",
+            'software' => "$name is a digital software licence key$for.",
+            'subscription' => "$name is a digital subscription code$for.",
+            'gift_card' => "$name is a digital gift card code, redeemed on your own account.",
+            'game_currency' => "$name is in-game currency$for.",
+            'game_account' => "$name is a game account$for. You receive the account login details, not an activation key.",
+            'gift_link' => "$name is sent as a $store gift, not an activation key.",
+        ][$type] ?? "$name is a digital product$for.";
+        $lines = [preg_replace('/\s{2,}/', ' ', $what)];
+        if ($f['edition'] !== '' && strcasecmp($f['edition'], 'Standard') !== 0) {
+            $lines[] = 'Edition: ' . $f['edition'] . '.';
+        }
+        if ($store !== '' && $type !== 'gift_card') {
+            $lines[] = 'Platform: ' . $store . ($devices !== '' ? ' (' . $devices . ')' : '') . '.';
+        }
+        if (in_array(strtolower($f['region']), ['global', 'worldwide'], true)) {
+            $lines[] = 'Region: ' . $f['region'] . '.';
+        } elseif ($f['region'] !== '' && strcasecmp($f['region'], 'Any') !== 0) {
+            $lines[] = 'Region: ' . $f['region'] . '. Check that your account matches this region before you buy.';
+        }
+        $lines[] = 'Delivered online with your OMGGamer order. No disc or physical item is shipped.';
+
+        // Headings ("What You Get") read as broken sentences once the tags are gone.
+        $about = (string) preg_replace('#<h[1-6][^>]*>.*?</h[1-6]>#is', ' ', $website_html);
+        $about = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(wp_strip_all_tags(strip_shortcodes($about)), ENT_QUOTES)));
+        if (strlen($about) > 200) {
+            $lines[] = $about;
+        } elseif (in_array($type, ['game', 'dlc', 'software', 'game_currency'], true)) {
+            $redeem = [
+                'Steam' => 'To activate: in Steam, open the Games menu, choose Activate a Product on Steam and enter the key.',
+                'PSN' => 'To activate: in PlayStation Store, choose Redeem Codes and enter the code.',
+                'Xbox Live' => 'To activate: in Microsoft Store on your Xbox, choose Redeem and enter the code.',
+                'Nintendo eShop' => 'To activate: in Nintendo eShop, choose Enter Code and type the code.',
+            ][$store] ?? '';
+            if ($redeem !== '') {
+                $lines[] = $redeem;
+            }
+        }
+        $d = implode(' ', $lines);
+        return function_exists('mb_substr') ? mb_substr($d, 0, 5000) : substr($d, 0, 5000);
+    }
+
+    /**
+     * Shopping title, same structure as the product page: "Hollow Knight: Silksong (Americas) (Nintendo Switch) -
+     * Nintendo eShop - Digital Key" (omg-titles.php); at most 150 characters.
+     */
+    private static function title(WC_Product $p, ?WC_Product $parent): string
+    {
+        ['name' => $name, 'platform' => $platform, 'region' => $region, 'edition' => $edition, 'type' => $type] = self::facts($p, $parent);
         if (function_exists('omg_listing_title')) {
             // Same structure as the product page title, without "Buy" (promotional text is not allowed in Shopping).
             $t = omg_listing_title($name, $platform !== '' ? [$platform] : [], $region !== '' ? [$region] : [], $type ?: 'game', $edition, false);
@@ -431,10 +534,25 @@ final class OMG_Markets_Feed
             return null;
         }
         $id = $p->get_sku() ?: (string) $p->get_id();
+        $gmc = $base['gmc'];
+        $facts = self::facts($p, $parent);
+        if (get_post_meta($parent ? $parent->get_id() : $p->get_id(), '_omg_product_type', true) === '' && $facts['type'] === '' && stripos($base['cat_path'], 'gift card') !== false) {
+            $facts['type'] = 'gift_card'; // added by hand, without a product type
+        }
+        $type = $facts['type'];
+        $title = self::merchant_title($p, $parent, $gmc);
+        $physical = in_array($type, ['hardware', 'accessory'], true);
+        $description = $gmc['description'] ?? ($physical
+            ? self::description($parent ?: $p)
+            : self::merchant_description($facts, $title, (string) (($parent ?: $p)->get_description() ?: ($parent ?: $p)->get_short_description())));
+        $brand = $base['brand'] !== '' || !in_array($type, ['gift_card', 'game_currency'], true) ? $base['brand'] : self::card_brand($facts['name']);
+        // Every digital item is video game software to Google; gift cards keep their own category.
+        $gpc = $gmc['gpc'] ?? ($physical || $type === 'gift_card' ? $base['gpc'] : '1279');
+        $product_type = $gmc['product_type'] ?? self::product_type($type, $base['cat_path']);
         $item = [
             'g:id' => substr($id, 0, 50),
-            'g:title' => self::merchant_title($p, $parent, $base['gmc'] ?? []),
-            'g:description' => $base['description'],
+            'g:title' => $title,
+            'g:description' => $description,
             'g:link' => add_query_arg('market', strtolower($cc), $p->get_permalink()),
             'g:image_link' => $img,
         ];
@@ -456,8 +574,8 @@ final class OMG_Markets_Feed
         if ($parent) {
             $item['g:item_group_id'] = substr($parent->get_sku() ?: (string) $parent->get_id(), 0, 50);
         }
-        if ($base['brand'] !== '') {
-            $item['g:brand'] = $base['brand'];
+        if ($brand !== '') {
+            $item['g:brand'] = $brand;
         }
         $gtin = method_exists($p, 'get_global_unique_id') ? $p->get_global_unique_id() : '';
         if ($gtin) {
@@ -465,11 +583,11 @@ final class OMG_Markets_Feed
         } else {
             $item['g:identifier_exists'] = 'no';
         }
-        if ($base['gpc'] !== '') {
-            $item['g:google_product_category'] = $base['gpc'];
+        if ($gpc !== '') {
+            $item['g:google_product_category'] = $gpc;
         }
-        if ($base['product_type'] !== '') {
-            $item['g:product_type'] = $base['product_type'];
+        if ($product_type !== '') {
+            $item['g:product_type'] = $product_type;
         }
         if (self::physical($parent ? $parent->get_id() : $p->get_id()) !== '') {
             // Physical goods: the same rate the checkout offers for that country.
