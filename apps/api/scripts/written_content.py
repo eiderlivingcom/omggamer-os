@@ -1,0 +1,107 @@
+"""Content written outside the AI queue (e.g. by Claude in a chat), saved exactly like AI Studio's own output.
+
+    # facts for products, by SKU (and the current prompt + field prompts with --prompt)
+    docker compose exec -T api python - facts OMG-G060716 OMG-D060720 [--prompt] < apps/api/scripts/written_content.py
+
+    # save content: a JSON list of {"sku": ..., "content": {<AI Studio answer fields>}} from a file in the repo
+    docker compose exec -T api python - save apps/api/data/written/batch-01.json < apps/api/scripts/written_content.py
+
+Saving runs the same checks as AI Studio (content.check), stores a new current version with status
+"pending_review" so it appears in AI Studio to approve, and moves draft products to review. Nothing is
+published; supplier data is never changed.
+"""
+
+import asyncio
+import json
+import sys
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+
+from app.ai import content as content_mod
+from app.ai import settings as ai_settings
+from app.catalogue.repositories import ContentRepository
+from app.db.models import Product
+from app.db.session import get_sessionmaker
+
+MODEL = "claude (written in chat)"
+
+
+async def product_by_sku(db, sku: str) -> Product | None:
+    return (await db.execute(select(Product).where(Product.sku == sku))).scalars().first()
+
+
+async def facts(skus: list[str], with_prompt: bool) -> None:
+    async with get_sessionmaker()() as db:
+        if with_prompt:
+            settings = await ai_settings.get_settings(db)
+            prompt = await ai_settings.active_prompt(db)
+            print(json.dumps({"system_prompt": prompt.system_prompt, "user_template": prompt.user_template,
+                              "field_prompts": ai_settings.field_prompts(settings)}, ensure_ascii=False))
+        for sku in skus:
+            p = await product_by_sku(db, sku)
+            if p is None:
+                print(json.dumps({"sku": sku, "error": "not found"}))
+                continue
+            f, description, images = await content_mod.gather(db, p)
+            print(json.dumps({"sku": sku, "type": p.product_type, "facts": f, "description": description[:2500],
+                              "images": images[:8]}, ensure_ascii=False, default=str))
+
+
+async def save(path: str) -> None:
+    rows = json.load(open(path, encoding="utf-8"))
+    async with get_sessionmaker()() as db:
+        categories = await content_mod.category_names(db)
+        for row in rows:
+            p = await product_by_sku(db, row["sku"])
+            if p is None:
+                print(row["sku"], "not found")
+                continue
+            f, description, _ = await content_mod.gather(db, p)
+            data = dict(row["content"])
+            data.setdefault("missing_information", [])
+            try:
+                clean, flags = content_mod.check(data, f, description, categories)
+            except ValueError as exc:
+                print(row["sku"], "REJECTED by checks:", exc)
+                continue
+            missing = clean.pop("missing_information")
+            flags_all = flags + [f"missing: {m}" for m in missing]
+            await ContentRepository(db).add_version(
+                p.id,
+                "en",
+                {
+                    "origin": "ai",
+                    "title": clean["title"],
+                    "short_description": clean["short_description"],
+                    "long_description": clean["long_description"],
+                    "meta_title": clean["meta_title"],
+                    "meta_description": clean["meta_description"],
+                    "focus_keyword": clean["focus_keyword"] or None,
+                    "sections": clean["sections"],
+                    "tags": clean["tags"],
+                    "image_alt_text": clean["image_alt_text"],
+                    "suggested_category": clean["suggested_category"],
+                    "structured_info": content_mod.structured_info(f),
+                    "review_flags": flags_all,
+                    "content_status": "pending_review",
+                    "model": MODEL,
+                    "prompt_version": "written-v1",
+                    "generated_at": datetime.now(UTC),
+                    "source_hash": content_mod.source_hash(f, description),
+                },
+            )
+            if p.product_status == "draft":
+                p.product_status = "review"
+            print(row["sku"], "saved", ("flags: " + "; ".join(flags_all)) if flags_all else "clean")
+        await db.commit()
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args and args[0] == "facts":
+        asyncio.run(facts([a for a in args[1:] if not a.startswith("--")], "--prompt" in args))
+    elif len(args) == 2 and args[0] == "save":
+        asyncio.run(save(args[1]))
+    else:
+        print(__doc__)
