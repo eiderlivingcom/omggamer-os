@@ -3,8 +3,14 @@
     # facts for products, by SKU (and the current prompt + field prompts with --prompt)
     docker compose exec -T api python - facts OMG-G060716 OMG-D060720 [--prompt] < apps/api/scripts/written_content.py
 
-    # save content: a JSON list of {"sku": ..., "content": {<AI Studio answer fields>}} from a file in the repo
-    docker compose exec -T api python - save apps/api/data/written/batch-01.json < apps/api/scripts/written_content.py
+    # the api container does not mount the repo: copy the batch in first
+    docker compose cp apps/api/data/written/b01.json api:/tmp/b.json
+
+    # dry run: the same checks and the review flags each row would get, plus the category names; saves nothing
+    docker compose exec -T api python - check /tmp/b.json < apps/api/scripts/written_content.py
+
+    # save content: a JSON list of {"sku": ..., "content": {<AI Studio answer fields>}}
+    docker compose exec -T api python - save /tmp/b.json < apps/api/scripts/written_content.py
 
 Saving runs the same checks as AI Studio (content.check), stores a new current version with status
 "pending_review" so it appears in AI Studio to approve, and moves draft products to review. Nothing is
@@ -48,7 +54,7 @@ async def facts(skus: list[str], with_prompt: bool) -> None:
                               "images": images[:8]}, ensure_ascii=False, default=str))
 
 
-async def save(path: str) -> None:
+async def save(path: str, dry_run: bool = False) -> None:
     rows = json.load(open(path, encoding="utf-8"))
     async with get_sessionmaker()() as db:
         categories = await content_mod.category_names(db)
@@ -67,6 +73,9 @@ async def save(path: str) -> None:
                 continue
             missing = clean.pop("missing_information")
             flags_all = flags + [f"missing: {m}" for m in missing]
+            if dry_run:
+                print(row["sku"], "would save", ("flags: " + "; ".join(flags_all)) if flags_all else "clean")
+                continue
             await ContentRepository(db).add_version(
                 p.id,
                 "en",
@@ -94,14 +103,17 @@ async def save(path: str) -> None:
             if p.product_status == "draft":
                 p.product_status = "review"
             print(row["sku"], "saved", ("flags: " + "; ".join(flags_all)) if flags_all else "clean")
-        await db.commit()
+        if dry_run:
+            print("categories:", " | ".join(categories))
+        else:
+            await db.commit()
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "facts":
         asyncio.run(facts([a for a in args[1:] if not a.startswith("--")], "--prompt" in args))
-    elif len(args) == 2 and args[0] == "save":
-        asyncio.run(save(args[1]))
+    elif len(args) == 2 and args[0] in ("save", "check"):
+        asyncio.run(save(args[1], dry_run=args[0] == "check"))
     else:
         print(__doc__)
