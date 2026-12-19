@@ -3,6 +3,9 @@
     # facts for products, by SKU (and the current prompt + field prompts with --prompt)
     docker compose exec -T api python - facts OMG-G060716 OMG-D060720 [--prompt] < apps/api/scripts/written_content.py
 
+    # in-stock products with no content yet, most supplier stock first
+    docker compose exec -T api python - pick 25 < apps/api/scripts/written_content.py
+
     # the api container does not mount the repo: copy the batch in first
     docker compose cp apps/api/data/written/b01.json api:/tmp/b.json
 
@@ -52,6 +55,29 @@ async def facts(skus: list[str], with_prompt: bool) -> None:
             f, description, images = await content_mod.gather(db, p)
             print(json.dumps({"sku": sku, "type": p.product_type, "facts": f, "description": description[:2500],
                               "images": images[:8]}, ensure_ascii=False, default=str))
+
+
+PICK_SQL = """
+select p.sku, p.product_type, p.canonical_title, sum(o.available_quantity) as qty, count(distinct o.id) as offers
+from products p
+join supplier_products sp on sp.product_id = p.id
+join supplier_offers o on o.supplier_product_id = sp.id
+where o.availability_status = 'in_stock' and o.available_quantity > 0 and p.sku is not null
+  and p.master_product_id is null and p.product_status not in ('archived', 'merged')
+  and not exists (select 1 from product_content c where c.product_id = p.id and c.is_current)
+group by p.sku, p.product_type, p.canonical_title
+order by sum(o.available_quantity) desc, count(distinct o.id) desc
+limit :n
+"""
+
+
+async def pick(n: int) -> None:
+    """In-stock products with no content yet, most supplier stock first."""
+    from sqlalchemy import text
+
+    async with get_sessionmaker()() as db:
+        for row in (await db.execute(text(PICK_SQL), {"n": n})).all():
+            print(*row, sep=" | ")
 
 
 async def save(path: str, dry_run: bool = False) -> None:
@@ -113,6 +139,8 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "facts":
         asyncio.run(facts([a for a in args[1:] if not a.startswith("--")], "--prompt" in args))
+    elif args and args[0] == "pick":
+        asyncio.run(pick(int(args[1]) if len(args) > 1 else 25))
     elif len(args) == 2 and args[0] in ("save", "check"):
         asyncio.run(save(args[1], dry_run=args[0] == "check"))
     else:
