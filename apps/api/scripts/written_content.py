@@ -34,6 +34,7 @@ from app.db.models import Product
 from app.db.session import get_sessionmaker
 
 MODEL = "claude (written in chat)"
+LIST_CAP = 40  # long fact lists (hundreds of gift card values or supplier titles) are cut in the facts printout
 
 
 async def product_by_sku(db, sku: str) -> Product | None:
@@ -53,6 +54,8 @@ async def facts(skus: list[str], with_prompt: bool) -> None:
                 print(json.dumps({"sku": sku, "error": "not found"}))
                 continue
             f, description, images = await content_mod.gather(db, p)
+            f = {k: (v[:LIST_CAP] + [f"... {len(v) - LIST_CAP} more"] if isinstance(v, list) and len(v) > LIST_CAP else v)
+                 for k, v in f.items()}
             print(json.dumps({"sku": sku, "type": p.product_type, "facts": f, "description": description[:2500],
                               "images": images[:8]}, ensure_ascii=False, default=str))
 
